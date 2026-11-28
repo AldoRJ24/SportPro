@@ -316,7 +316,10 @@ fun FullPitchBoard(
     modifier: Modifier = Modifier,
     dimmed: (String) -> Boolean = { false },
     badges: (@Composable BoxScope.(String) -> Unit)? = null,
+    /** Tocar una ficha (por ejemplo, para abrir el perfil del jugador). */
+    onTap: ((String) -> Unit)? = null,
 ) {
+    val currentOnTap by rememberUpdatedState(onTap)
     BoxWithConstraints(modifier.fillMaxWidth().aspectRatio(0.62f)) {
         val density = LocalDensity.current
         val wPx = with(density) { maxWidth.toPx() }
@@ -335,7 +338,7 @@ fun FullPitchBoard(
                         info, tokenSize, onPitch = true, dimmed = dimmed(id), badges = content,
                         modifier = Modifier.offset {
                             IntOffset((sx * wPx - tokenWPx / 2).roundToInt(), (sy * hPx - tokenHPx / 2).roundToInt())
-                        },
+                        }.then(if (onTap != null) Modifier.pointerInput(id) { detectTapGestures { currentOnTap?.invoke(id) } } else Modifier),
                     )
                 }
             }

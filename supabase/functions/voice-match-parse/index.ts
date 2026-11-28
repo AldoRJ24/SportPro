@@ -117,15 +117,29 @@ Deno.serve(async (req) => {
     const model = Deno.env.get("GEMINI_MODEL") || "gemini-3.6-flash";
     const apiKey = Deno.env.get("GEMINI_API_KEY");
     if (!apiKey) return json({ error: "Falta el secreto GEMINI_API_KEY" }, 500);
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+    // Extraer datos es una tarea simple: se pide pensar poco (responde en 1–3 s en vez de 30+).
+    // Cada intento tiene 12 s; si el modelo no acepta la opción de «pensar poco», se reintenta sin ella.
+    // Si igual no responde, la app sigue con su intérprete local (no se corta la conversación).
+    const call = (thinking: boolean) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+      signal: AbortSignal.timeout(12_000),
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: systemPrompt(today, weekday) }] },
         contents: [{ role: "user", parts: [{ text: userText }] }],
-        generationConfig: { responseMimeType: "application/json", responseSchema: SCHEMA, maxOutputTokens: 2048 },
+        generationConfig: {
+          responseMimeType: "application/json", responseSchema: SCHEMA, maxOutputTokens: 1024,
+          ...(thinking ? { thinkingConfig: { thinkingLevel: "low" } } : {}),
+        },
       }),
     });
+    let r: Response;
+    try {
+      r = await call(true);
+      if (r.status === 400) r = await call(false);
+    } catch {
+      return json({ error: "La IA tardó demasiado." });
+    }
     if (r.status === 429) return json({ error: "La IA está saturada. Intenta de nuevo en un momento." });
     if (!r.ok) return json({ error: `Error del proveedor de IA (${r.status})`, detail: await r.text() });
     const g = await r.json();

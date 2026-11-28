@@ -6,6 +6,10 @@ import com.sportpro.app.R
 import com.sportpro.app.core.AppContainer
 import com.sportpro.app.core.AppText
 import com.sportpro.app.core.data.UserContext
+import com.sportpro.app.core.data.LocalVoiceParser
+import com.sportpro.app.core.data.VoiceHelp
+import com.sportpro.app.core.data.VoiceParse
+import java.time.LocalDate
 import com.sportpro.app.core.data.VoiceBrain
 import com.sportpro.app.core.data.VoiceDraft
 import com.sportpro.app.core.data.VoiceOption
@@ -130,14 +134,19 @@ class VoiceViewModel(private val container: AppContainer, private val ctx: UserC
                 null -> Unit
             }
         }
+        // ¿Pidió ayuda o información? Se responde con sus datos reales, sin la IA
+        LocalVoiceParser.help(heard)?.let { help ->
+            say(helpText(help), listen = true)
+            return
+        }
         busy = true
         viewModelScope.launch {
             try {
-                val question = confirmText ?: pending?.text
-                val p = container.voice.parse(heard, question, pending?.options.orEmpty().map { it.label })
+                val p = understand(heard)
                 busy = false
-                if (p.error != null) {
-                    say(p.error, listen = true)
+                if (!p.hasData && p.intent !in listOf("cancel", "confirm_yes", "confirm_no")) {
+                    // Ni la IA ni el intérprete local sacaron nada: se explica cómo decirlo
+                    say(AppText.get(R.string.voice_not_understood) + " " + helpText(VoiceHelp.HOW), listen = true)
                     return@launch
                 }
                 when (p.intent) {
@@ -157,6 +166,39 @@ class VoiceViewModel(private val container: AppContainer, private val ctx: UserC
                 say(AppText.get(R.string.voice_error_retry, e.friendlyMessage()), listen = true)
             }
         }
+    }
+
+    /**
+     * Entiende una frase: primero la IA; si tarda, falla o no saca nada útil, el intérprete local
+     * del celular. Así la conversación no se corta nunca por la red o por la IA.
+     */
+    private suspend fun understand(heard: String): VoiceParse {
+        val local = LocalVoiceParser.parse(heard, pending?.field, LocalDate.now(ZoneId.of("America/Lima")))
+        val ai = runCatching {
+            container.voice.parse(heard, confirmText ?: pending?.text, pending?.options.orEmpty().map { it.label })
+        }.getOrNull()
+        return when {
+            ai == null || ai.error != null -> local
+            !ai.hasData && ai.intent == "other" -> local
+            else -> ai
+        }
+    }
+
+    /** Ayuda hablada con ejemplos reales (sus equipos y academias) y la pregunta que estaba pendiente. */
+    private fun helpText(help: VoiceHelp): String {
+        val w = world
+        val teams = w?.myTeams.orEmpty()
+        val again = pending?.text ?: AppText.get(R.string.voice_ask_home)
+        val body = when (help) {
+            VoiceHelp.MY_TEAMS -> AppText.get(R.string.voice_help_teams, teams.joinToString(", ") { listOfNotNull(it.name, it.category).joinToString(" ") })
+            VoiceHelp.ACADEMIES -> AppText.get(R.string.voice_help_academies, w?.academies.orEmpty().take(8).joinToString(", ") { it.name })
+            VoiceHelp.HOW -> AppText.get(
+                R.string.voice_help_how,
+                teams.firstOrNull()?.let { listOfNotNull(it.name, it.category).joinToString(" ") } ?: "mi equipo",
+                w?.academies?.firstOrNull()?.name ?: "otra academia",
+            )
+        }
+        return "$body $again"
     }
 
     // ------------------------------------------------------------------ conversación

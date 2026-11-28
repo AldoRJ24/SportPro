@@ -68,6 +68,10 @@ fun GroupedRow(
     onClick: () -> Unit,
     subtitle: String? = null,
     divider: Boolean = true,
+    /** Valor corto a la derecha, antes de «›» (como «Privada» o «0» en Ajustes). */
+    trailing: String? = null,
+    /** Texto rojo (acciones peligrosas como «Eliminar cuenta»). */
+    destructive: Boolean = false,
 ) {
     val interaction = remember { MutableInteractionSource() }
     Column {
@@ -85,10 +89,14 @@ fun GroupedRow(
             ) { Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(19.dp)) }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.bodyLarge)
+                Text(title, style = MaterialTheme.typography.bodyLarge, color = if (destructive) MaterialTheme.colorScheme.error else Color.Unspecified)
                 if (subtitle != null) {
                     Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+            }
+            if (trailing != null) {
+                Text(trailing, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                Spacer(Modifier.width(4.dp))
             }
             Icon(
                 Icons.AutoMirrored.Rounded.KeyboardArrowRight,

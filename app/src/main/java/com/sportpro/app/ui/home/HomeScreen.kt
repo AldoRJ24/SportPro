@@ -124,6 +124,7 @@ fun HomeScreen(
                 onDelete = feedVm::delete,
                 onToggleEnabled = { feedVm.setCommentsEnabled(p, it) },
                 onReport = feedVm::report,
+                onLikeComment = feedVm::toggleCommentLike,
                 bannedUntil = feed.bannedUntil,
             )
         }

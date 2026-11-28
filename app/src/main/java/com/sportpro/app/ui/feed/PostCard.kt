@@ -1,4 +1,14 @@
 package com.sportpro.app.ui.feed
+
+import androidx.compose.ui.graphics.Color
+
+import androidx.compose.foundation.shape.CircleShape
+
+import androidx.compose.ui.unit.sp
+
+import androidx.compose.ui.focus.focusRequester
+
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.res.stringResource
 import com.sportpro.app.R
 import com.sportpro.app.core.AppText
@@ -22,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -171,11 +182,14 @@ fun PostCard(
 }
 
 /**
- * Hoja de comentarios. Cualquiera que vea la publicación puede comentar (si están activados).
- * Quien publicó (o el DT/admin del equipo) ve el interruptor para desactivarlos y el botón de
- * eliminar en TODOS los comentarios; el resto solo puede eliminar los suyos.
+ * Hoja de comentarios al estilo Instagram:
+ *  - cada comentario: foto, nombre en negrita + «hace 2 d» (+ «Autor» si es de quien publicó),
+ *    el texto, y debajo «Responder»; a la derecha el corazón con su número de «me gusta»;
+ *  - mantener presionado un comentario abre sus opciones (reportar o eliminar);
+ *  - abajo, una fila de emojis para agregarlos con un toque y la caja «Únete a la conversación…».
+ * «Responder» empieza el comentario con «@Nombre», como en Instagram.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun CommentsSheet(
     post: FeedPost,
@@ -188,6 +202,7 @@ fun CommentsSheet(
     onDelete: (PostComment) -> Unit,
     onToggleEnabled: (Boolean) -> Unit,
     onReport: (PostComment, ReportReason) -> Unit = { _, _ -> },
+    onLikeComment: (PostComment) -> Unit = {},
     /** Suspensión vigente para comentar (null = puede comentar). */
     bannedUntil: String? = null,
 ) {
@@ -195,108 +210,168 @@ fun CommentsSheet(
     var text by rememberSaveable(post.matchId) { mutableStateOf("") }
     var confirm by remember { mutableStateOf<PostComment?>(null) }
     var reporting by remember { mutableStateOf<PostComment?>(null) }
+    var options by remember { mutableStateOf<PostComment?>(null) }
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .navigationBarsPadding()
-                .imePadding(),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.post_card_comentarios), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                if (post.canModerate) {
-                    Text(stringResource(R.string.post_card_permitir), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.width(6.dp))
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
+            // Título centrado, como en Instagram
+            Text(
+                stringResource(R.string.post_card_comentarios),
+                style = MaterialTheme.typography.titleSmall,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+            )
+            if (post.canModerate) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        stringResource(R.string.post_card_como_autor_puedes_eliminar_comentarios),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
                     Switch(checked = post.commentsEnabled, onCheckedChange = onToggleEnabled)
                 }
             }
-            if (post.canModerate) {
-                Text(
-                    stringResource(R.string.post_card_como_autor_puedes_eliminar_comentarios),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Spacer(Modifier.height(8.dp))
+            androidx.compose.material3.HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
             LazyColumn(
-                Modifier.fillMaxWidth().heightIn(max = 420.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 440.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) }
                 if (!loading && comments.isEmpty()) {
                     item {
-                        Text(
-                            if (post.commentsEnabled) stringResource(R.string.post_card_aun_no_hay_comentarios_se) else stringResource(R.string.post_card_sin_comentarios),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(stringResource(R.string.comments_empty_title), style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                if (post.commentsEnabled) stringResource(R.string.post_card_aun_no_hay_comentarios_se) else stringResource(R.string.post_card_sin_comentarios),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
                 items(comments, key = { it.id }) { c ->
-                    Row(verticalAlignment = Alignment.Top) {
-                        Avatar(c.authorName, c.authorAvatar, size = 32.dp)
-                        Spacer(Modifier.width(10.dp))
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .combinedClickable(onClick = {}, onLongClick = { if (c.canReport || c.canDelete) options = c })
+                            .padding(start = 16.dp, end = 4.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        Avatar(c.authorName, c.authorAvatar, size = 36.dp)
+                        Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(c.authorName, style = MaterialTheme.typography.labelLarge)
+                                Text(c.authorName, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                                 Spacer(Modifier.width(6.dp))
-                                Text(
-                                    timeAgo(c.createdAt, nowMs),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                                Text(timeAgo(c.createdAt, nowMs), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (c.userId == post.authorId) {
+                                    Text(" · " + stringResource(R.string.comments_author), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
                             Text(c.body, style = MaterialTheme.typography.bodyMedium)
-                        }
-                        // Banderita para reportar comentarios ajenos (una vez por persona)
-                        if (c.canReport) {
-                            IconButton(onClick = { reporting = c }, enabled = !c.reportedByMe) {
-                                Icon(
-                                    painterResource(R.drawable.ic_flag),
-                                    contentDescription = stringResource(if (c.reportedByMe) R.string.comment_reported else R.string.comment_report),
-                                    tint = if (c.reportedByMe) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(20.dp),
+                            if (post.commentsEnabled && bannedUntil == null) {
+                                Text(
+                                    stringResource(R.string.comments_reply),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 4.dp).clickable {
+                                        text = "@" + c.authorName.substringBefore(' ') + " "
+                                        runCatching { focus.requestFocus() }
+                                    },
                                 )
                             }
                         }
-                        if (c.canDelete) {
-                            IconButton(onClick = { confirm = c }) {
-                                Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.post_card_eliminar_comentario), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        // Corazón con contador (a la derecha, como en Instagram)
+                        Column(Modifier.width(44.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            IconButton(onClick = { onLikeComment(c) }, modifier = Modifier.size(32.dp)) {
+                                Icon(
+                                    if (c.liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                                    contentDescription = stringResource(R.string.comment_like),
+                                    tint = if (c.liked) LiveRed else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(17.dp),
+                                )
                             }
+                            if (c.likes > 0) Text("${c.likes}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
             }
-            Spacer(Modifier.height(8.dp))
-            if (post.commentsEnabled && bannedUntil != null) {
-                // Suspendido: no se muestra la caja de texto, se explica hasta cuándo
-                Text(
-                    stringResource(R.string.comment_banned_until, formatDayTime(bannedUntil)),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                )
-            } else if (post.commentsEnabled) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
-                        value = text,
-                        onValueChange = { text = it.take(500) },
-                        placeholder = { Text(stringResource(R.string.post_card_escribe_un_comentario)) },
-                        maxLines = 3,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Button(onClick = { onSend(text) { text = "" } }, enabled = !sending && text.isNotBlank()) { Text(stringResource(R.string.post_card_publicar)) }
-                }
-            } else {
-                Text(
+            androidx.compose.material3.HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+            when {
+                !post.commentsEnabled -> Text(
                     stringResource(R.string.post_card_los_comentarios_estan_desactivados_por),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(16.dp),
                 )
+                bannedUntil != null -> Text(
+                    stringResource(R.string.comment_banned_until, formatDayTime(bannedUntil)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(16.dp),
+                )
+                else -> {
+                    // Emojis rápidos: un toque los agrega al final del comentario
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        QUICK_EMOJIS.forEach { e ->
+                            Text(
+                                e,
+                                fontSize = 26.sp,
+                                modifier = Modifier.clip(CircleShape).clickable { text = (text + e).take(500) }.padding(4.dp),
+                            )
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.TextField(
+                            value = text,
+                            onValueChange = { text = it.take(500) },
+                            placeholder = { Text(stringResource(R.string.comments_placeholder)) },
+                            maxLines = 4,
+                            shape = RoundedCornerShape(24.dp),
+                            colors = androidx.compose.material3.TextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                focusedIndicatorColor = Color.Transparent,
+                                unfocusedIndicatorColor = Color.Transparent,
+                            ),
+                            trailingIcon = {
+                                if (text.isNotBlank()) {
+                                    TextButton(onClick = { onSend(text) { text = "" } }, enabled = !sending) {
+                                        Text(stringResource(R.string.post_card_publicar), fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            },
+                            modifier = Modifier.weight(1f).focusRequester(focus),
+                        )
+                    }
+                }
             }
-            Spacer(Modifier.height(12.dp))
         }
+    }
+    // Opciones de un comentario (mantener presionado)
+    options?.let { c ->
+        AlertDialog(
+            onDismissRequest = { options = null },
+            title = { Text(c.authorName) },
+            text = { Text("«" + c.body.take(120) + "»", style = MaterialTheme.typography.bodySmall) },
+            confirmButton = {
+                Column(horizontalAlignment = Alignment.End) {
+                    if (c.canReport && !c.reportedByMe) {
+                        TextButton(onClick = { options = null; reporting = c }) { Text(stringResource(R.string.comment_report), color = MaterialTheme.colorScheme.error) }
+                    }
+                    if (c.canDelete) {
+                        TextButton(onClick = { options = null; confirm = c }) { Text(stringResource(R.string.post_card_eliminar_comentario), color = MaterialTheme.colorScheme.error) }
+                    }
+                }
+            },
+            dismissButton = { TextButton(onClick = { options = null }) { Text(stringResource(R.string.post_card_cancelar)) } },
+        )
     }
     reporting?.let { c ->
         ReportDialog(
@@ -328,6 +403,9 @@ fun CommentsSheet(
         )
     }
 }
+
+/** Emojis de la fila rápida (los mismos de Instagram). */
+private val QUICK_EMOJIS = listOf("❤️", "🙌", "🔥", "👏", "😢", "😍", "😮", "😂")
 
 /**
  * Reportar un comentario: se elige UN motivo (obligatorio) y se envía. Con 3 reportes de

@@ -422,6 +422,27 @@ class MatchRepository(private val client: SupabaseClient) {
         return response.bodyAsText()
     }
 
+    // ---- Cancelación (migración 027) ----
+
+    /** Qué puedo hacer con la cancelación de este partido (pedir, aceptar, retirar). */
+    suspend fun cancelState(matchId: String): com.sportpro.app.core.data.MatchCancelState =
+        client.postgrest.rpc("match_cancel_state", buildJsonObject { put("p_match", matchId) }).decodeScalar()
+
+    /** Cancela (si no hace falta acuerdo) o pide la cancelación al otro DT. Devuelve «cancelled» o «requested». */
+    suspend fun cancel(matchId: String, reason: String): String =
+        client.postgrest.rpc("match_cancel", buildJsonObject {
+            put("p_match", matchId)
+            put("p_reason", reason)
+        }).decodeScalar()
+
+    /** El otro DT acepta (se cancela) o rechaza; quien la pidió puede retirarla con accept = false. */
+    suspend fun cancelRespond(matchId: String, accept: Boolean) {
+        client.postgrest.rpc("match_cancel_respond", buildJsonObject {
+            put("p_match", matchId)
+            put("p_accept", accept)
+        })
+    }
+
     suspend fun summary(matchId: String): SummaryRow? =
         client.from("match_summaries")
             .select(Columns.raw("match_id,status,ai_text,final_text,generation_count,visibility")) {

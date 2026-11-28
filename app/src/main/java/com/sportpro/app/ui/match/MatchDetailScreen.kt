@@ -2,6 +2,7 @@ package com.sportpro.app.ui.match
 import com.sportpro.app.core.AppText
 import androidx.compose.ui.res.stringResource
 import com.sportpro.app.R
+import kotlinx.coroutines.launch
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -64,7 +65,7 @@ import com.sportpro.app.ui.navigation.LocalAppContainer
 import com.sportpro.app.ui.theme.LiveRed
 
 @Composable
-fun MatchDetailScreen(matchId: String, onBack: () -> Unit, onSetup: () -> Unit, onSummary: () -> Unit) {
+fun MatchDetailScreen(matchId: String, onBack: () -> Unit, onSetup: () -> Unit, onSummary: () -> Unit, onOpenPlayer: (String) -> Unit = {}) {
     val container = LocalAppContainer.current
     val vm: MatchDetailViewModel = viewModel(key = "match-$matchId") { MatchDetailViewModel(container, matchId) }
     val ui by vm.ui.collectAsStateWithLifecycle()
@@ -72,6 +73,7 @@ fun MatchDetailScreen(matchId: String, onBack: () -> Unit, onSetup: () -> Unit, 
     val online by vm.online.collectAsStateWithLifecycle()
     val now = rememberNowMs()
     val snack = remember { SnackbarHostState() }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     var editing by remember { mutableStateOf<TimelineEvent?>(null) }
     var confirmFinish by remember { mutableStateOf(false) }
@@ -137,6 +139,14 @@ fun MatchDetailScreen(matchId: String, onBack: () -> Unit, onSetup: () -> Unit, 
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
                 }
+                // Cancelar (de común acuerdo si hay dos entrenadores): solo antes de que empiece
+                if (match.isScheduled) {
+                    MatchCancelBlock(
+                        matchId = matchId,
+                        onMessage = { msg -> scope.launch { snack.showSnackbar(msg) } },
+                        onCancelled = { vm.load() },
+                    )
+                }
                 // QR del árbitro: solo el DT o el admin del equipo local, antes o durante el partido.
                 // En un partido acordado, recién con las alineaciones confirmadas.
                 if (ui.isManager && (match.isScheduled || match.isLive) && !match.lineupsPending) {
@@ -157,7 +167,7 @@ fun MatchDetailScreen(matchId: String, onBack: () -> Unit, onSetup: () -> Unit, 
                     stringResource(R.string.match_detail_registrar) -> RecordTab(ui, pendingHere.size, onPick = vm::startDraft, onEdit = { editing = it })
                     stringResource(R.string.match_detail_cronologia) -> TimelineTab(ui, pendingHere, onEdit = if (ui.canCorrect) ({ e: TimelineEvent -> editing = e }) else null)
                     // Cancha completa: local arriba, visitante abajo, con íconos en tiempo real
-                    else -> LiveLineupTab(ui)
+                    else -> LiveLineupTab(ui, onOpenPlayer)
                 }
             }
         }

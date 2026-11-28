@@ -140,6 +140,23 @@ class FeedViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    /** Me gusta en un comentario: se pinta al instante y se corrige con la respuesta del servidor. */
+    fun toggleCommentLike(comment: PostComment) {
+        fun set(liked: Boolean, likes: Int) = _ui.update { s ->
+            s.copy(comments = s.comments.map { if (it.id == comment.id) it.copy(liked = liked, likes = likes) else it })
+        }
+        set(!comment.liked, (comment.likes + if (comment.liked) -1 else 1).coerceAtLeast(0))
+        viewModelScope.launch {
+            try {
+                val r = container.players.toggleCommentLike(comment.id)
+                set(r.liked, r.likes)
+            } catch (e: Exception) {
+                set(comment.liked, comment.likes)
+                _messages.tryEmit(e.friendlyMessage())
+            }
+        }
+    }
+
     /** Reporta un comentario ajeno. Si con este llega a 3 reportes, el servidor lo elimina. */
     fun report(comment: PostComment, reason: ReportReason) {
         val matchId = _ui.value.openMatchId ?: return

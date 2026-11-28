@@ -8,6 +8,8 @@ import com.sportpro.app.core.data.repo.AuthRepository
 import com.sportpro.app.core.data.repo.ChallengeRepository
 import com.sportpro.app.core.data.repo.SubscriptionRepository
 import com.sportpro.app.core.data.repo.VoiceRepository
+import com.sportpro.app.core.data.repo.CalendarRepository
+import com.sportpro.app.core.data.repo.PlayerRepository
 import com.sportpro.app.core.data.repo.ClubRepository
 import com.sportpro.app.core.data.repo.DocumentRepository
 import com.sportpro.app.core.data.repo.FeeRepository
@@ -39,5 +41,7 @@ class AppContainer(context: Context) {
     val challenges: ChallengeRepository = ChallengeRepository(client)
     val subscriptions: SubscriptionRepository = SubscriptionRepository(client)
     val voice: VoiceRepository = VoiceRepository(client)
+    val calendar: CalendarRepository = CalendarRepository(client)
+    val players: PlayerRepository = PlayerRepository(client)
     val queue: PendingEventQueue = PendingEventQueue(context.applicationContext, matches, appScope)
 }

@@ -69,6 +69,14 @@ class SessionViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    /** Elimina la cuenta; si el servidor la rechaza (p. ej. único administrador), avisa el motivo. */
+    fun deleteAccount(onError: (String) -> Unit) {
+        viewModelScope.launch {
+            runCatching { container.account.deleteMyAccount() }
+                .onFailure { onError(it.friendlyMessage()) }
+        }
+    }
+
     fun signOut() {
         viewModelScope.launch { runCatching { container.auth.signOut() } }
     }

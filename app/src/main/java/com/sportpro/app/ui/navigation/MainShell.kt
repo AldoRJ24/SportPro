@@ -67,6 +67,7 @@ import com.sportpro.app.ui.notifications.NotificationsScreen
 import com.sportpro.app.ui.profile.AddChildScreen
 import com.sportpro.app.ui.profile.EditProfileScreen
 import com.sportpro.app.ui.profile.PlayerStatsScreen
+import com.sportpro.app.ui.profile.ProfileMenuScreen
 import com.sportpro.app.ui.profile.ProfileScreen
 import com.sportpro.app.ui.profile.TeamRosterScreen
 import com.sportpro.app.ui.profile.TeamStatsScreen
@@ -79,6 +80,7 @@ import com.sportpro.app.ui.session.SessionViewModel
 import com.sportpro.app.ui.summary.SummaryScreen
 import com.sportpro.app.ui.subscription.SubscriptionScreen
 import com.sportpro.app.ui.voice.VoiceAssistantScreen
+import com.sportpro.app.ui.profile.PlayerProfileScreen
 import com.sportpro.app.ui.components.GoldNames
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -232,19 +234,31 @@ fun MainShell(session: SessionViewModel) {
                     )
                 }
                 // El Calendario ya no es una pestaña: se abre desde Perfil y tiene flecha de volver
-                composable<CalendarRoute> { CalendarScreen(matchesVm, onOpenMatch = openMatch, onBack = { nav.popBackStack() }) }
+                composable<CalendarRoute> { CalendarScreen(matchesVm, session, onOpenMatch = openMatch, onBack = { nav.popBackStack() }) }
                 composable<ProfileRoute> {
                     ProfileScreen(
                         session = session,
+                        onBell = onBell,
+                        onMenu = { nav.navigate(ProfileMenuRoute) },
+                        onEditProfile = { nav.navigate(EditProfileRoute) },
                         onOpenMatch = openMatch,
-                        onPlayerStats = { id, name -> nav.navigate(PlayerStatsRoute(id, name)) },
+                        onOpenPlayer = { id -> nav.navigate(PlayerProfileRoute(id)) },
+                        onTeamRoster = { id, name -> nav.navigate(TeamRosterRoute(id, name)) },
+                    )
+                }
+                composable<ProfileMenuRoute> {
+                    ProfileMenuScreen(
+                        session = session,
+                        onBack = { nav.popBackStack() },
+                        onEditProfile = { nav.navigate(EditProfileRoute) },
+                        onOpenMatch = openMatch,
+                        // El perfil nuevo reúne estadísticas, % de victorias, equipos y datos físicos
+                        onPlayerStats = { id, _ -> nav.navigate(PlayerProfileRoute(id)) },
                         onTeamStats = { id, name -> nav.navigate(TeamStatsRoute(id, name)) },
                         onTeamRoster = { id, name -> nav.navigate(TeamRosterRoute(id, name)) },
                         onInvites = { kind, id, name -> nav.navigate(InvitesRoute(kind, id, name)) },
                         onAcademyTeams = { id, name -> nav.navigate(AcademyTeamsRoute(id, name)) },
                         onAddChild = { nav.navigate(AddChildRoute) },
-                        onEditProfile = { nav.navigate(EditProfileRoute) },
-                        onBell = onBell,
                         onJoinTeam = { nav.navigate(JoinTeamRoute) },
                         onTeamFees = { nav.navigate(FeesOverviewRoute) },
                         onMyFees = { nav.navigate(FeeStatementRoute()) },
@@ -296,6 +310,7 @@ fun MainShell(session: SessionViewModel) {
                         onBack = { nav.popBackStack() },
                         onSetup = { nav.navigate(MatchSetupRoute(r.matchId)) },
                         onSummary = { nav.navigate(SummaryRoute(r.matchId)) },
+                        onOpenPlayer = { id -> nav.navigate(PlayerProfileRoute(id)) },
                     )
                 }
                 composable<CreateMatchRoute> {
@@ -397,6 +412,9 @@ fun MainShell(session: SessionViewModel) {
                 }
                 composable<EditProfileRoute> { EditProfileScreen(session, onBack = { nav.popBackStack() }) }
                 composable<JoinTeamRoute> { JoinTeamScreen(session, onBack = { nav.popBackStack() }) }
+                composable<PlayerProfileRoute> { entry ->
+                    PlayerProfileScreen(entry.toRoute<PlayerProfileRoute>().playerId, onBack = { nav.popBackStack() })
+                }
                 composable<VoiceAssistantRoute> {
                     VoiceAssistantScreen(
                         session = session,

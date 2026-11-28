@@ -44,7 +44,11 @@ data class VoiceParse(
     @SerialName("option_index") val optionIndex: Int? = null,
     /** Error de negocio (sin plan, sin cupo, no entendí): se lee en voz alta. */
     val error: String? = null,
-)
+) {
+    /** ¿Trae algún dato del partido? (si no, hay que pedir que lo repita o ayudar) */
+    val hasData: Boolean get() = listOf(date, time, homeTeam, homeCoach, awayTeam, awayCoach, awayAcademy, venue).any { !it.isNullOrBlank() } ||
+        listOf(homeCategory, awayCategory, formatPlayers, halfMinutes, optionIndex).any { it != null }
+}
 
 /** Un equipo que gestiono, con lo necesario para reconocerlo por voz. */
 data class VoiceTeam(

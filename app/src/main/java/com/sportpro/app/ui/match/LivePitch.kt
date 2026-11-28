@@ -64,7 +64,7 @@ import com.sportpro.app.ui.theme.SuccessGreen
  * actualiza por Realtime: cuando alguien registra un evento, los íconos cambian solos.
  */
 @Composable
-fun LiveLineupTab(ui: MatchDetailUi) {
+fun LiveLineupTab(ui: MatchDetailUi, onOpenPlayer: (String) -> Unit = {}) {
     val match = ui.match ?: return
     // Partido acordado: hasta la confirmación, la alineación ajena es secreta
     if (match.lineupsPending) {
@@ -89,6 +89,8 @@ fun LiveLineupTab(ui: MatchDetailUi) {
         ui.lineup.firstOrNull { it.key == key }?.let { TokenInfo(it.playerName ?: "?", it.photoPath, it.jerseyNumber) }
     }
     val badges: @Composable BoxScope.(String) -> Unit = { key -> PlayerEventBadges(stats[key], key == mvp) }
+    // Tocar un jugador abre su perfil (solo los registrados: un rival externo no tiene perfil)
+    val openPlayer: (String) -> Unit = { key -> ui.lineup.firstOrNull { it.key == key }?.playerId?.let(onOpenPlayer) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         TeamBar(match.homeName, match.home?.crestPath, home)
@@ -100,6 +102,7 @@ fun LiveLineupTab(ui: MatchDetailUi) {
             modifier = Modifier.padding(horizontal = 8.dp),
             dimmed = { stats[it]?.sentOff == true },
             badges = badges,
+            onTap = openPlayer,
         )
         // Espacio para el nombre del arquero visitante, que queda pegado al borde de abajo
         Spacer(Modifier.height(18.dp))
@@ -125,7 +128,7 @@ fun LiveLineupTab(ui: MatchDetailUi) {
         listOf(match.homeName to home, match.awayName to away).forEach { (name, side) ->
             if (side.bench.isNotEmpty()) {
                 SectionHeader(stringResource(R.string.live_bench, name))
-                BenchRow(side.bench, token, Modifier.padding(horizontal = 12.dp), badges = badges)
+                BenchRow(side.bench, token, Modifier.padding(horizontal = 12.dp), badges = badges, onTap = openPlayer)
             }
         }
         Text(

@@ -26,6 +26,8 @@ import kotlinx.serialization.Serializable
 @Serializable data class InvitesRoute(val kind: String, val academyId: String? = null, val academyName: String? = null)
 @Serializable data class AcademyTeamsRoute(val academyId: String, val name: String)
 @Serializable data object EditProfileRoute
+/** Menú ☰ del perfil: todo lo que no es «lo importante» (administración, planes, ajustes…). */
+@Serializable data object ProfileMenuRoute
 @Serializable data object JoinTeamRoute
 
 // Mensualidades (migración 008)
@@ -55,3 +57,6 @@ import kotlinx.serialization.Serializable
 
 // Modo manos libres: crear un partido conversando (migración 024)
 @Serializable data object VoiceAssistantRoute
+
+// Perfil público de un jugador (migración 026)
+@Serializable data class PlayerProfileRoute(val playerId: String)

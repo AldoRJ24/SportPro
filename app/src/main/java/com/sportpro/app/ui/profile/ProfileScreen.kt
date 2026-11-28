@@ -70,11 +70,69 @@ import com.sportpro.app.ui.components.GoldMid
 import com.sportpro.app.ui.theme.ThemeMode
 import com.sportpro.app.ui.theme.ThemeSettings
 import com.sportpro.app.ui.theme.WarnAmber
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.material.icons.rounded.AccountBox
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.automirrored.rounded.ExitToApp
+import androidx.compose.material.icons.rounded.Face
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.automirrored.rounded.List
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.ShoppingCart
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.style.TextAlign
+import com.sportpro.app.ui.theme.BrandBlue
+import kotlinx.coroutines.delay
 
+/** Subpáginas del menú ☰ (se abren dentro de la misma pantalla, como en Instagram). */
+private enum class MenuPage { MAIN, ROLES, CHILDREN, TEAMS, APPEARANCE }
+
+// Colores de los iconos de cada sección (cuadrado de color de Ajustes de iOS)
+private val TintAccount = Color(0xFF5E5CE6)
+private val TintAdmin = Color(0xFFFF9F0A)
+private val TintTeams = Color(0xFF30B0C7)
+private val TintFamily = Color(0xFF34C759)
+private val TintMoney = Color(0xFF32ADE6)
+private val TintGray = Color(0xFF8E8E93)
+
+/**
+ * Menú ☰ del perfil («Configuración y actividad»). Se arma por SECCIONES según los roles de la
+ * persona (una persona puede tener varias: p. ej. apoderado y DT):
+ *  - Tu cuenta: editar perfil, mis academias y roles.
+ *  - Plataforma (superadmin): invitar administradores.
+ *  - Administración · academia (ADM): plan, invitar DT, equipos y entrenadores.
+ *  - Mis equipos (DT): equipos que gestiono (plantel, estadísticas, documentos) y mensualidades.
+ *  - Familia (apoderado): hijos enlazados (código familiar y solicitudes), mensualidades, unirse.
+ *  - Mi juego (jugador): mi perfil, mis documentos y mensualidades (si es mayor de edad), unirse.
+ *  - Ajustes: calendario, notificaciones y apariencia.
+ *  - Sesión: cerrar sesión y eliminar cuenta.
+ * Cada fila abre su pantalla o una subpágina con lo correspondiente.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ProfileScreen(
+fun ProfileMenuScreen(
     session: SessionViewModel,
+    onBack: () -> Unit,
     onOpenMatch: (String) -> Unit,
     onPlayerStats: (String, String) -> Unit,
     onTeamStats: (String, String) -> Unit,
@@ -82,8 +140,7 @@ fun ProfileScreen(
     onInvites: (String, String?, String?) -> Unit,
     onAcademyTeams: (String, String) -> Unit,
     onAddChild: () -> Unit,
-    onEditProfile: () -> Unit,
-    onBell: () -> Unit,
+    onEditProfile: () -> Unit = {},
     onJoinTeam: () -> Unit = {},
     onTeamFees: () -> Unit = {},
     onMyFees: () -> Unit = {},
@@ -100,16 +157,14 @@ fun ProfileScreen(
     val ui by vm.ui.collectAsStateWithLifecycle()
     val snack = remember { SnackbarHostState() }
     LaunchedEffect(ctx) { vm.load(ctx) }
-    // Al volver al perfil se recargan equipos, convocatorias y solicitudes: si el DT aceptó la
-    // solicitud mientras tanto, el equipo nuevo aparece aunque no haya llegado el aviso en tiempo real.
-    // (Atado a la pantalla y no a ctx: refreshContext cambia ctx y no debe volver a dispararlo.)
+    // Al volver al menú se recargan hijos, solicitudes y equipos (p. ej. si el DT aceptó una solicitud)
     val currentCtx by rememberUpdatedState(ctx)
     LifecycleResumeEffect(vm) {
         vm.load(currentCtx)
         session.refreshContext()
         onPauseOrDispose { }
     }
-    // Plan de cada academia que administro (para la tarjeta «Plan de …»)
+    // Plan de cada academia que administro (fila «Plan de …»)
     val plans by produceState(emptyList<AcademySubscription>(), ctx?.userId) {
         value = if (ctx?.adminAcademies.orEmpty().isEmpty()) emptyList()
         else runCatching { container.subscriptions.mine() }.getOrDefault(emptyList())
@@ -118,270 +173,397 @@ fun ProfileScreen(
         ui.message?.let { snack.showSnackbar(it); vm.consumeMessage() }
     }
 
-    SpScaffold(title = stringResource(R.string.profile_perfil), isTab = true, actions = { BellAction(onBell) }, snackbarHostState = snack) { pad ->
-        // contentPadding (y no padding): la lista pasa por debajo de las barras de vidrio
-        LazyColumn(contentPadding = PaddingValues(top = pad.calculateTopPadding(), bottom = pad.calculateBottomPadding() + 32.dp)) {
-            item {
-                // Cabecera: foto, nombre y «Editar perfil» como enlace azul (estilo tarjeta de contacto de iOS)
-                Row(Modifier.padding(start = 20.dp, end = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Avatar(ctx?.displayName ?: "?", ctx?.profile?.avatarPath, size = 72.dp)
-                    Spacer(Modifier.width(16.dp))
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(ctx?.displayName ?: stringResource(R.string.profile_cargando), style = MaterialTheme.typography.titleLarge)
-                        if (ctx?.isPlatformAdmin == true) Pill(stringResource(R.string.profile_superadmin), MaterialTheme.colorScheme.primary)
-                        TextButton(onClick = onEditProfile, contentPadding = PaddingValues(0.dp)) { Text(stringResource(R.string.profile_editar_perfil)) }
-                    }
-                }
-            }
-            ctxError?.let { err ->
-                item {
-                    Column(Modifier.padding(16.dp)) {
-                        Text(err, color = MaterialTheme.colorScheme.error)
-                        TextButton(onClick = { session.refreshContext() }) { Text(stringResource(R.string.profile_reintentar)) }
-                    }
-                }
-            }
-            val memberships = ctx?.memberships.orEmpty()
-            if (memberships.isNotEmpty()) {
-                item { SectionHeader(stringResource(R.string.profile_mis_academias_y_roles)) }
-                item {
-                    FlowRow(
-                        Modifier.padding(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        memberships.forEach { m ->
-                            Pill("${m.academy?.name ?: "Academia"} · ${roleLabel(m.role)}", MaterialTheme.colorScheme.secondary)
+    var page by rememberSaveable { mutableStateOf(MenuPage.MAIN) }
+    var askDelete by rememberSaveable { mutableStateOf(false) }
+    var deleteError by remember { mutableStateOf<String?>(null) }
+    BackHandler(enabled = page != MenuPage.MAIN) { page = MenuPage.MAIN }
+    LaunchedEffect(deleteError) { deleteError?.let { snack.showSnackbar(it); deleteError = null } }
+
+    val title = when (page) {
+        MenuPage.MAIN -> stringResource(R.string.pm_title)
+        MenuPage.ROLES -> stringResource(R.string.profile_mis_academias_y_roles)
+        MenuPage.CHILDREN -> stringResource(R.string.pm_children)
+        MenuPage.TEAMS -> stringResource(R.string.profile_equipos_que_gestiono)
+        MenuPage.APPEARANCE -> stringResource(R.string.settings_appearance)
+    }
+
+    SpScaffold(
+        title = title,
+        onBack = { if (page == MenuPage.MAIN) onBack() else page = MenuPage.MAIN },
+        snackbarHostState = snack,
+    ) { pad ->
+        AnimatedContent(
+            targetState = page,
+            transitionSpec = {
+                // Entrar a una subpágina desliza desde la derecha; volver, desde la izquierda
+                val forward = targetState != MenuPage.MAIN
+                (slideInHorizontally(tween(280)) { w -> if (forward) w / 3 else -w / 3 } + fadeIn(tween(200)))
+                    .togetherWith(slideOutHorizontally(tween(280)) { w -> if (forward) -w / 3 else w / 3 } + fadeOut(tween(160)))
+            },
+            label = "menuPage",
+        ) { current ->
+            LazyColumn(contentPadding = PaddingValues(top = pad.calculateTopPadding(), bottom = pad.calculateBottomPadding() + 32.dp)) {
+                ctxError?.let { err ->
+                    item {
+                        Column(Modifier.padding(16.dp)) {
+                            Text(err, color = MaterialTheme.colorScheme.error)
+                            TextButton(onClick = { session.refreshContext() }) { Text(stringResource(R.string.profile_reintentar)) }
                         }
                     }
                 }
-            }
-
-            // ---- Convocatorias pendientes (US-04) ----
-            if (ui.pendingCallups.isNotEmpty()) {
-                item { SectionHeader(stringResource(R.string.profile_convocatorias_por_responder)) }
-                items(ui.pendingCallups, key = { "cu" + it.id }) { c ->
-                    CallupCard(c, onOpenMatch, onRespond = { accept -> vm.respond(c, accept, ctx) })
-                }
-            }
-
-            // ---- Invitaciones: superadmin → administradores de academia ----
-            if (ctx?.isPlatformAdmin == true) {
-                item { SectionHeader(stringResource(R.string.profile_superadmin)) }
-                item {
-                    ActionCard(
-                        title = stringResource(R.string.profile_invitacion_para_ser_admin_de),
-                        subtitle = stringResource(R.string.profile_genera_un_codigo_qr_quien),
-                        action = stringResource(R.string.profile_generar_qr),
-                        onClick = { onInvites("adm", null, null) },
+                when (current) {
+                    MenuPage.MAIN -> mainSections(
+                        ctx = ctx,
+                        requests = ui.requests.size,
+                        plans = plans,
+                        onPage = { page = it },
+                        onEditProfile = onEditProfile,
+                        onInvites = onInvites,
+                        onAcademyTeams = onAcademyTeams,
+                        onPlans = onPlans,
+                        onTeamFees = onTeamFees,
+                        onMyFees = onMyFees,
+                        onJoinTeam = onJoinTeam,
+                        onPlayerStats = onPlayerStats,
+                        onPlayerDocs = onPlayerDocs,
+                        onCalendar = onCalendar,
+                        onNotificationSettings = onNotificationSettings,
+                        onSignOut = { session.signOut() },
+                        onDelete = { askDelete = true },
                     )
-                }
-            }
-
-            // ---- ADM: invitar entrenadores y gestionar equipos de su academia ----
-            ctx?.adminAcademies.orEmpty().forEach { m ->
-                val academyName = m.academy?.name ?: AppText.get(R.string.profile_mi_academia)
-                item { SectionHeader(stringResource(R.string.profile_administracion_x, academyName)) }
-                // Plan de la academia (pago simulado): Básico, Black o Gold
-                item {
-                    val sub = plans.firstOrNull { it.academyId == m.academyId }
-                    val plan = sub?.planOrNull
-                    GroupedSection(Modifier.padding(bottom = 6.dp)) {
-                        GroupedRow(
-                            icon = Icons.Rounded.Star,
-                            iconTint = when (plan) {
-                                Plan.GOLD -> GoldMid
-                                Plan.BLACK -> Color.Black
-                                else -> MaterialTheme.colorScheme.primary
-                            },
-                            title = stringResource(R.string.subs_profile_card, academyName),
-                            subtitle = if (plan == null) stringResource(R.string.subs_profile_none)
-                            else stringResource(
-                                R.string.subs_profile_plan,
-                                plan.name.lowercase().replaceFirstChar { it.uppercase() }.replace("Basic", "Básico"),
-                                stringResource(if (sub.billing == "annual") R.string.subs_annual_word else R.string.subs_monthly_word),
-                            ),
-                            onClick = { onPlans(m.academyId, academyName) },
-                            divider = false,
-                        )
+                    MenuPage.ROLES -> {
+                        item {
+                            FlowRow(
+                                Modifier.padding(16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                ctx?.memberships.orEmpty().forEach { m ->
+                                    Pill("${m.academy?.name ?: "Academia"} · ${roleLabel(m.role)}", MaterialTheme.colorScheme.secondary)
+                                }
+                                if (ctx?.isPlatformAdmin == true) Pill(stringResource(R.string.profile_superadmin), WarnAmber)
+                            }
+                        }
+                        if (ctx?.memberships.isNullOrEmpty() && ctx?.isPlatformAdmin != true) {
+                            item { EmptyState(stringResource(R.string.pm_roles_empty), stringResource(R.string.pm_roles_empty_sub)) }
+                        }
                     }
-                }
-                item {
-                    ActionCard(
-                        title = stringResource(R.string.profile_invitar_entrenador_dt),
-                        subtitle = stringResource(R.string.profile_qr_de_un_solo_uso, academyName),
-                        action = stringResource(R.string.profile_generar_qr),
-                        onClick = { onInvites("dt", m.academyId, academyName) },
-                    )
-                }
-                item {
-                    ActionCard(
-                        title = stringResource(R.string.profile_equipos_y_entrenadores),
-                        subtitle = stringResource(R.string.profile_crea_los_equipos_de_la),
-                        action = stringResource(R.string.profile_abrir),
-                        onClick = { onAcademyTeams(m.academyId, academyName) },
-                    )
-                }
-            }
-
-            // ---- Mis hijos (D-08 + código familiar y solicitudes, migración 003) ----
-            if (ctx?.isGuardian == true || ctx?.children?.isNotEmpty() == true) {
-                item { SectionHeader(stringResource(R.string.profile_mis_hijos)) }
-                if (ctx?.isGuardianAccount == true) {
-                    item { FamilyCodeCard(ui.guardianCode, Modifier.padding(horizontal = 16.dp)) }
-                    item {
-                        Text(
-                            if (ui.requests.isEmpty()) stringResource(R.string.profile_solicitudes_pendientes_ninguna_por_ahora)
-                            else stringResource(R.string.profile_solicitudes_pendientes_x, ui.requests.size),
-                            style = MaterialTheme.typography.titleSmall,
-                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
-                        )
-                    }
-                    items(ui.requests, key = { "rq" + it.linkId }) { r ->
-                        GuardianRequestCard(
-                            r,
-                            onAccept = { vm.respondLink(r, true) { session.refreshContext() } },
-                            onReject = { vm.respondLink(r, false) { } },
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                        )
-                    }
-                }
-                val children = ctx?.children.orEmpty()
-                if (children.isEmpty()) {
-                    item { EmptyState(stringResource(R.string.profile_aun_no_hay_perfiles), stringResource(R.string.profile_crea_el_perfil_de_tu)) }
-                }
-                items(children, key = { "ch" + it.id }) { child ->
-                    val teams = ui.memberships.filter { it.playerId == child.id }
-                    PlayerCard(
-                        player = child,
-                        teamsText = teams.joinToString { "${it.team?.name ?: "Equipo"} · #${it.jerseyNumber ?: "-"}" },
-                        onStats = { onPlayerStats(child.id, child.fullName) },
-                        // El apoderado sube y consulta los documentos de su hijo
-                        onDocs = { onPlayerDocs(child.id, child.fullName) },
-                    )
-                }
-                item {
-                    OutlinedButton(onClick = onAddChild, modifier = Modifier.padding(horizontal = 16.dp)) {
-                        Text(stringResource(R.string.profile_agregar_hijo_menor_de_13))
-                    }
-                }
-            }
-
-            // ---- Mi perfil de jugador ----
-            ctx?.ownPlayer?.let { p ->
-                item { SectionHeader(stringResource(R.string.profile_mi_perfil_de_jugador)) }
-                item {
-                    PlayerCard(
-                        player = p,
-                        teamsText = ui.memberships.filter { it.playerId == p.id }.joinToString { it.team?.name ?: "" },
-                        onStats = { onPlayerStats(p.id, p.fullName) },
-                        // Un jugador menor no gestiona sus documentos: lo hace su apoderado
-                        onDocs = if (Fees.isAdult(p.birthDate)) ({ onPlayerDocs(p.id, p.fullName) }) else null,
-                    )
-                }
-            }
-
-            // ---- Unirse a un equipo (jugador con cuenta o apoderado de un hijo) ----
-            if (ctx?.ownPlayer != null || ctx?.isGuardian == true) {
-                item {
-                    ActionCard(
-                        title = stringResource(R.string.profile_unirme_a_un_equipo),
-                        subtitle = stringResource(R.string.profile_escanea_el_qr_o_escribe),
-                        action = stringResource(R.string.profile_abrir),
-                        onClick = onJoinTeam,
-                    )
-                }
-            }
-
-            // ---- Mis mensualidades: las paga el apoderado; el jugador solo si ya es mayor de edad ----
-            // (es solo para mostrar u ocultar la tarjeta: el servidor decide qué cobros ve cada uno)
-            if (ctx?.isGuardian == true || Fees.isAdult(ctx?.ownPlayer?.birthDate)) {
-                item {
-                    ActionCard(
-                        title = stringResource(R.string.fees_profile_payer_title),
-                        subtitle = stringResource(R.string.fees_profile_payer_subtitle),
-                        action = stringResource(R.string.common_open),
-                        onClick = onMyFees,
-                    )
-                }
-            }
-
-            // ---- Equipos que gestiono (DT/ADM) ----
-            val managed = ctx?.managedTeams.orEmpty()
-            if (managed.isNotEmpty()) {
-                // Solicitudes para unirse (se actualizan solas al llegar la notificación)
-                item { TeamJoinRequestsBlock(onChanged = { session.refreshContext() }) }
-                item { SectionHeader(stringResource(R.string.profile_equipos_que_gestiono)) }
-                items(managed, key = { "mt" + it.id }) { t ->
-                    Card(
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurface),
-                    ) {
-                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            TeamCrest(t.name, t.crestPath, 40.dp)
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                TeamName(t.name, id = t.id, style = MaterialTheme.typography.titleSmall)
+                    MenuPage.CHILDREN -> {
+                        if (ctx?.isGuardianAccount == true) {
+                            item { FamilyCodeCard(ui.guardianCode, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
+                            item {
                                 Text(
-                                    stringResource(R.string.profile_x_formato_x_x_por, t.category ?: "", t.defaultFormatPlayers, t.halfMinutes),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    if (ui.requests.isEmpty()) stringResource(R.string.profile_solicitudes_pendientes_ninguna_por_ahora)
+                                    else stringResource(R.string.profile_solicitudes_pendientes_x, ui.requests.size),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
                                 )
                             }
-                            Column {
-                                TextButton(onClick = { onTeamRoster(t.id, t.name) }) { Text(stringResource(R.string.profile_plantel_e_invitar)) }
-                                TextButton(onClick = { onTeamStats(t.id, t.name) }) { Text(stringResource(R.string.profile_estadisticas)) }
-                                TextButton(onClick = { onTeamDocs(t.id, t.name) }) { Text(stringResource(R.string.docs_button)) }
+                            items(ui.requests, key = { "rq" + it.linkId }) { r ->
+                                GuardianRequestCard(
+                                    r,
+                                    onAccept = { vm.respondLink(r, true) { session.refreshContext() } },
+                                    onReject = { vm.respondLink(r, false) { } },
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
+                        val children = ctx?.children.orEmpty()
+                        item { SectionHeader(stringResource(R.string.profile_mis_hijos)) }
+                        if (children.isEmpty()) {
+                            item { EmptyState(stringResource(R.string.profile_aun_no_hay_perfiles), stringResource(R.string.profile_crea_el_perfil_de_tu)) }
+                        }
+                        items(children, key = { "ch" + it.id }) { child ->
+                            val teams = ui.memberships.filter { it.playerId == child.id }
+                            PlayerCard(
+                                player = child,
+                                teamsText = teams.joinToString { "${it.team?.name ?: "Equipo"} · #${it.jerseyNumber ?: "-"}" },
+                                onStats = { onPlayerStats(child.id, child.fullName) },
+                                // El apoderado sube y consulta los documentos de su hijo
+                                onDocs = { onPlayerDocs(child.id, child.fullName) },
+                            )
+                        }
+                        item {
+                            OutlinedButton(onClick = onAddChild, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                                Text(stringResource(R.string.profile_agregar_hijo_menor_de_13))
                             }
                         }
                     }
-                }
-                // Mensualidades de esos equipos (el admin fija el monto y confirma pagos; el DT elige jugadores y mira)
-                item {
-                    ActionCard(
-                        title = stringResource(R.string.fees_profile_staff_title),
-                        subtitle = stringResource(R.string.fees_profile_staff_subtitle),
-                        action = stringResource(R.string.common_open),
-                        onClick = onTeamFees,
-                    )
-                }
-            }
-
-            // ---- Ajustes: calendario, notificaciones y apariencia ----
-            item { SectionHeader(stringResource(R.string.settings_title)) }
-            item {
-                GroupedSection {
-                    GroupedRow(
-                        icon = Icons.Rounded.DateRange,
-                        iconTint = MaterialTheme.colorScheme.primary,
-                        title = stringResource(R.string.calendar_calendario),
-                        subtitle = stringResource(R.string.settings_calendar_sub),
-                        onClick = onCalendar,
-                    )
-                    GroupedRow(
-                        icon = Icons.Rounded.Notifications,
-                        iconTint = LiveRed,
-                        title = stringResource(R.string.notif_title),
-                        subtitle = stringResource(R.string.settings_notifications_sub),
-                        onClick = onNotificationSettings,
-                        divider = false,
-                    )
-                }
-            }
-            item { AppearanceSetting() }
-            item {
-                // Cerrar sesión: texto rojo centrado en su propia tarjeta, como en iOS
-                GroupedSection(Modifier.padding(top = 24.dp)) {
-                    TextButton(
-                        onClick = { session.signOut() },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    ) { Text(stringResource(R.string.profile_cerrar_sesion)) }
+                    MenuPage.TEAMS -> {
+                        items(ctx?.managedTeams.orEmpty(), key = { "mt" + it.id }) { t ->
+                            Card(
+                                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurface),
+                            ) {
+                                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    TeamCrest(t.name, t.crestPath, 40.dp)
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        TeamName(t.name, id = t.id, style = MaterialTheme.typography.titleSmall)
+                                        Text(
+                                            stringResource(R.string.profile_x_formato_x_x_por, t.category ?: "", t.defaultFormatPlayers, t.halfMinutes),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    Column {
+                                        TextButton(onClick = { onTeamRoster(t.id, t.name) }) { Text(stringResource(R.string.profile_plantel_e_invitar)) }
+                                        TextButton(onClick = { onTeamStats(t.id, t.name) }) { Text(stringResource(R.string.profile_estadisticas)) }
+                                        TextButton(onClick = { onTeamDocs(t.id, t.name) }) { Text(stringResource(R.string.docs_button)) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    MenuPage.APPEARANCE -> item { AppearanceSetting() }
                 }
             }
         }
     }
+
+    if (askDelete) {
+        DeleteAccountDialog(
+            onDismiss = { askDelete = false },
+            onConfirm = {
+                session.deleteAccount(onError = { msg -> askDelete = false; deleteError = msg })
+            },
+        )
+    }
 }
+
+/** La lista principal del menú, por secciones según los roles. */
+private fun androidx.compose.foundation.lazy.LazyListScope.mainSections(
+    ctx: com.sportpro.app.core.data.UserContext?,
+    requests: Int,
+    plans: List<AcademySubscription>,
+    onPage: (MenuPage) -> Unit,
+    onEditProfile: () -> Unit,
+    onInvites: (String, String?, String?) -> Unit,
+    onAcademyTeams: (String, String) -> Unit,
+    onPlans: (String, String) -> Unit,
+    onTeamFees: () -> Unit,
+    onMyFees: () -> Unit,
+    onJoinTeam: () -> Unit,
+    onPlayerStats: (String, String) -> Unit,
+    onPlayerDocs: (String, String) -> Unit,
+    onCalendar: () -> Unit,
+    onNotificationSettings: () -> Unit,
+    onSignOut: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val isGuardian = ctx?.isGuardian == true || ctx?.children?.isNotEmpty() == true
+    val own = ctx?.ownPlayer
+    val ownAdult = Fees.isAdult(own?.birthDate)
+
+    // ---- Tu cuenta
+    item { SectionHeader(stringResource(R.string.pm_account)) }
+    item {
+        GroupedSection {
+            GroupedRow(Icons.Rounded.Edit, TintAccount, stringResource(R.string.profile_editar_perfil), onEditProfile)
+            GroupedRow(
+                Icons.Rounded.AccountBox, TintAccount, stringResource(R.string.profile_mis_academias_y_roles), { onPage(MenuPage.ROLES) },
+                trailing = "${ctx?.memberships.orEmpty().count { it.status == "active" }}", divider = false,
+            )
+        }
+    }
+
+    // ---- Plataforma (superadmin)
+    if (ctx?.isPlatformAdmin == true) {
+        item { SectionHeader(stringResource(R.string.pm_platform)) }
+        item {
+            GroupedSection {
+                GroupedRow(
+                    Icons.AutoMirrored.Rounded.Send, TintAdmin, stringResource(R.string.profile_invitacion_para_ser_admin_de), { onInvites("adm", null, null) },
+                    subtitle = stringResource(R.string.profile_genera_un_codigo_qr_quien), divider = false,
+                )
+            }
+        }
+    }
+
+    // ---- Administración de cada academia (ADM)
+    ctx?.adminAcademies.orEmpty().forEach { m ->
+        item(key = "adm" + m.academyId) {
+            val academyName = m.academy?.name ?: AppText.get(R.string.profile_mi_academia)
+            SectionHeader(stringResource(R.string.profile_administracion_x, academyName))
+            val sub = plans.firstOrNull { it.academyId == m.academyId }
+            val plan = sub?.planOrNull
+            GroupedSection {
+                GroupedRow(
+                    icon = Icons.Rounded.Star,
+                    iconTint = when (plan) {
+                        Plan.GOLD -> GoldMid
+                        Plan.BLACK -> Color.Black
+                        else -> MaterialTheme.colorScheme.primary
+                    },
+                    title = stringResource(R.string.subs_profile_card, academyName),
+                    onClick = { onPlans(m.academyId, academyName) },
+                    trailing = if (plan == null) stringResource(R.string.subs_profile_none)
+                    else stringResource(
+                        R.string.subs_profile_plan,
+                        plan.name.lowercase().replaceFirstChar { it.uppercase() }.replace("Basic", "Básico"),
+                        stringResource(if (sub.billing == "annual") R.string.subs_annual_word else R.string.subs_monthly_word),
+                    ),
+                )
+                GroupedRow(
+                    Icons.AutoMirrored.Rounded.Send, TintAdmin, stringResource(R.string.profile_invitar_entrenador_dt), { onInvites("dt", m.academyId, academyName) },
+                    subtitle = stringResource(R.string.profile_qr_de_un_solo_uso, academyName),
+                )
+                GroupedRow(
+                    Icons.AutoMirrored.Rounded.List, TintAdmin, stringResource(R.string.profile_equipos_y_entrenadores), { onAcademyTeams(m.academyId, academyName) },
+                    divider = false,
+                )
+            }
+        }
+    }
+
+    // ---- Mis equipos (DT / staff)
+    val managed = ctx?.managedTeams.orEmpty()
+    if (managed.isNotEmpty()) {
+        item { SectionHeader(stringResource(R.string.ph_my_teams)) }
+        item {
+            GroupedSection {
+                GroupedRow(
+                    Icons.Rounded.Home, TintTeams, stringResource(R.string.profile_equipos_que_gestiono), { onPage(MenuPage.TEAMS) },
+                    subtitle = stringResource(R.string.pm_teams_sub), trailing = "${managed.size}",
+                )
+                GroupedRow(
+                    Icons.Rounded.ShoppingCart, TintMoney, stringResource(R.string.fees_profile_staff_title), onTeamFees,
+                    subtitle = stringResource(R.string.fees_profile_staff_subtitle), divider = false,
+                )
+            }
+        }
+    }
+
+    // ---- Familia (apoderado)
+    if (isGuardian) {
+        item { SectionHeader(stringResource(R.string.pm_family)) }
+        item {
+            GroupedSection {
+                GroupedRow(
+                    Icons.Rounded.Face, TintFamily, stringResource(R.string.pm_children), { onPage(MenuPage.CHILDREN) },
+                    subtitle = if (requests > 0) stringResource(R.string.profile_solicitudes_pendientes_x, requests) else stringResource(R.string.pm_children_sub),
+                    trailing = "${ctx?.children.orEmpty().size}",
+                )
+                GroupedRow(
+                    Icons.Rounded.ShoppingCart, TintMoney, stringResource(R.string.pm_pay_fees), onMyFees,
+                    subtitle = stringResource(R.string.fees_profile_payer_subtitle),
+                )
+                GroupedRow(
+                    Icons.Rounded.Add, TintFamily, stringResource(R.string.profile_unirme_a_un_equipo), onJoinTeam,
+                    subtitle = stringResource(R.string.profile_escanea_el_qr_o_escribe), divider = false,
+                )
+            }
+        }
+    }
+
+    // ---- Mi juego (jugador con cuenta)
+    if (own != null) {
+        item { SectionHeader(stringResource(R.string.pm_my_game)) }
+        item {
+            GroupedSection {
+                // Un jugador menor no gestiona documentos ni pagos: lo hace su apoderado
+                val rows = buildList<@Composable (Boolean) -> Unit> {
+                    add { last -> GroupedRow(Icons.Rounded.Person, BrandBlue, stringResource(R.string.profile_mi_perfil_de_jugador), { onPlayerStats(own.id, own.fullName) }, divider = !last) }
+                    if (ownAdult) add { last -> GroupedRow(Icons.Rounded.Lock, TintGray, stringResource(R.string.pm_my_docs), { onPlayerDocs(own.id, own.fullName) }, divider = !last) }
+                    if (ownAdult && !isGuardian) add { last -> GroupedRow(Icons.Rounded.ShoppingCart, TintMoney, stringResource(R.string.fees_profile_payer_title), onMyFees, divider = !last) }
+                    if (!isGuardian) add { last -> GroupedRow(Icons.Rounded.Add, BrandBlue, stringResource(R.string.profile_unirme_a_un_equipo), onJoinTeam, subtitle = stringResource(R.string.profile_escanea_el_qr_o_escribe), divider = !last) }
+                }
+                rows.forEachIndexed { i, row -> row(i == rows.lastIndex) }
+            }
+        }
+    }
+
+    // ---- Ajustes
+    item { SectionHeader(stringResource(R.string.settings_title)) }
+    item {
+        GroupedSection {
+            GroupedRow(Icons.Rounded.DateRange, MaterialTheme.colorScheme.primary, stringResource(R.string.calendar_calendario), onCalendar, subtitle = stringResource(R.string.settings_calendar_sub))
+            GroupedRow(Icons.Rounded.Notifications, LiveRed, stringResource(R.string.notif_title), onNotificationSettings, subtitle = stringResource(R.string.settings_notifications_sub))
+            val mode by ThemeSettings.mode.collectAsStateWithLifecycle()
+            GroupedRow(
+                Icons.Rounded.Settings, TintGray, stringResource(R.string.settings_appearance), { onPage(MenuPage.APPEARANCE) },
+                trailing = stringResource(
+                    when (mode) {
+                        ThemeMode.LIGHT -> R.string.theme_light
+                        ThemeMode.DARK -> R.string.theme_dark
+                        ThemeMode.SYSTEM -> R.string.theme_system
+                    },
+                ),
+                divider = false,
+            )
+        }
+    }
+
+    // ---- Sesión
+    item { SectionHeader(stringResource(R.string.pm_session)) }
+    item {
+        GroupedSection {
+            GroupedRow(Icons.AutoMirrored.Rounded.ExitToApp, TintGray, stringResource(R.string.profile_cerrar_sesion), onSignOut)
+            GroupedRow(
+                Icons.Rounded.Delete, MaterialTheme.colorScheme.error, stringResource(R.string.pm_delete), onDelete,
+                subtitle = stringResource(R.string.pm_delete_sub), divider = false, destructive = true,
+            )
+        }
+    }
+    item {
+        Row(Modifier.fillMaxWidth().padding(24.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.Icon(Icons.Rounded.Info, null, tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(14.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(stringResource(R.string.pm_footer), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+        }
+    }
+}
+
+/**
+ * Confirmación para eliminar la cuenta: explica que es irreversible y el botón «Eliminar» queda
+ * bloqueado 5 segundos, con la cuenta regresiva encima, para que nadie lo toque sin leer.
+ */
+@Composable
+private fun DeleteAccountDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    var left by remember { mutableIntStateOf(5) }
+    var busy by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        while (left > 0) { delay(1000); left-- }
+    }
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        icon = { androidx.compose.material3.Icon(Icons.Rounded.Delete, null, tint = MaterialTheme.colorScheme.error) },
+        title = { Text(stringResource(R.string.pm_delete_title), textAlign = TextAlign.Center) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(stringResource(R.string.pm_delete_irreversible), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.error)
+                Text(stringResource(R.string.pm_delete_body), style = MaterialTheme.typography.bodyMedium)
+            }
+        },
+        confirmButton = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                // Contador encima del botón y una barra que se llena mientras espera
+                Text(
+                    if (left > 0) stringResource(R.string.pm_delete_wait, left) else stringResource(R.string.pm_delete_ready),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (left > 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                )
+                LinearProgressIndicator(
+                    progress = { (5 - left) / 5f },
+                    modifier = Modifier.width(150.dp),
+                    color = MaterialTheme.colorScheme.error,
+                )
+                Button(
+                    onClick = { busy = true; onConfirm() },
+                    enabled = left == 0 && !busy,
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
+                ) {
+                    if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onError)
+                    else Text(if (left > 0) "${stringResource(R.string.pm_delete_confirm)} ($left)" else stringResource(R.string.pm_delete_confirm))
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !busy) { Text(stringResource(R.string.common_cancel)) }
+        },
+    )
+}
+
 
 /**
  * Apariencia: Claro (predeterminado), Oscuro o Sistema. El cambio se ve al instante y se guarda
@@ -455,23 +637,6 @@ private fun PlayerCard(player: PlayerRef, teamsText: String, onStats: () -> Unit
                 TextButton(onClick = onStats) { Text(stringResource(R.string.profile_estadisticas)) }
                 if (onDocs != null) TextButton(onClick = onDocs) { Text(stringResource(R.string.docs_button)) }
             }
-        }
-    }
-}
-
-@Composable
-private fun ActionCard(title: String, subtitle: String, action: String, onClick: () -> Unit) {
-    Card(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurface),
-    ) {
-        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(title, style = MaterialTheme.typography.titleSmall)
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Spacer(Modifier.width(8.dp))
-            Button(onClick = onClick) { Text(action) }
         }
     }
 }

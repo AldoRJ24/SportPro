@@ -43,7 +43,8 @@ class VoiceRepository(private val client: SupabaseClient) {
                 question?.let { put("question", it) }
                 put("options", JsonArray(options.map { JsonPrimitive(it) }))
             }.toString())
-            timeout { requestTimeoutMillis = 30_000 }
+            // La IA tiene 12 s en el servidor; si igual tarda, el celular sigue con su intérprete local
+            timeout { requestTimeoutMillis = 18_000 }
         }
         return AppJson.decodeFromString(VoiceParse.serializer(), response.bodyAsText())
     }

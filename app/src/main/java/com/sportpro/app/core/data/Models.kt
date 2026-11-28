@@ -438,6 +438,9 @@ data class PostComment(
     @SerialName("can_report") val canReport: Boolean = false,
     /** Ya lo reporté: no se puede reportar dos veces. */
     @SerialName("reported_by_me") val reportedByMe: Boolean = false,
+    /** «Me gusta» del comentario (migración 026): suman en el perfil del autor. */
+    val likes: Int = 0,
+    val liked: Boolean = false,
 )
 
 /**

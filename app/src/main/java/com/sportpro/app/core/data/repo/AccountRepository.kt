@@ -80,6 +80,15 @@ class AccountRepository(private val client: SupabaseClient) {
 
     // ---------- Notificaciones ----------
     // NOTIFICACIONES: la RLS garantiza que cada usuario solo lee las suyas. Se traen las 50 más recientes.
+    /**
+     * Elimina mi cuenta (migración 029): el servidor anonimiza el perfil, quita mis accesos y
+     * bloquea el usuario. Después se cierra la sesión solo en este celular (en el servidor ya no existe).
+     */
+    suspend fun deleteMyAccount() {
+        client.postgrest.rpc("delete_my_account")
+        runCatching { client.auth.signOut(io.github.jan.supabase.auth.SignOutScope.LOCAL) }
+    }
+
     suspend fun notifications(): List<NotificationRow> =
         client.from("notifications").select(Columns.raw("id,kind,title,body,data,read_at,created_at")) {
             order("created_at", Order.DESCENDING)
