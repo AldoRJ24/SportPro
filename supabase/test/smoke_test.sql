@@ -1694,4 +1694,139 @@ select pg_temp.expect_fail($$select * from public.search_people('diego')$$, 'ano
 reset role;
 
 select pg_temp.as_su();
+-- =====================================================================
+-- MENSAJES DIRECTOS (migración 036). ADM = …002, DT = …003, apoderada de Halcones = …005, seguidor = …006,
+-- menor = …008; …091 = administrador de otro club, …092 = apoderado de otro club.
+-- =====================================================================
+insert into auth.users (id, email, raw_user_meta_data) values
+ ('a0000000-0000-0000-0000-000000000091', 'adm91@t.pe', '{"full_name":"Ciro Otroclub","birth_date":"1985-01-01"}'),
+ ('a0000000-0000-0000-0000-000000000092', 'pad92@t.pe', '{"full_name":"Pía Lejana","birth_date":"1986-01-01"}');
+insert into public.academies (id, name, status) values ('b0000000-0000-0000-0000-000000000091', 'Otro Club', 'verified');
+insert into public.academy_memberships (academy_id, user_id, role) values
+ ('b0000000-0000-0000-0000-000000000091', 'a0000000-0000-0000-0000-000000000091', 'adm'),
+ ('b0000000-0000-0000-0000-000000000091', 'a0000000-0000-0000-0000-000000000092', 'pad');
+delete from public.academy_memberships where user_id in ('a0000000-0000-0000-0000-000000000006', 'a0000000-0000-0000-0000-000000000007');
+delete from public.team_staff where user_id in ('a0000000-0000-0000-0000-000000000006', 'a0000000-0000-0000-0000-000000000007');
+
+-- Quién puede
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000006');
+select pg_temp.expect_eq(public.can_use_chat(), false, 'un seguidor no tiene mensajes (036)');
+select pg_temp.expect_fail($$select public.chat_open('a0000000-0000-0000-0000-000000000003')$$, 'ni le escribe a un DT');
+select pg_temp.expect_eq((select count(*) from public.chat_people('diego'))::int, 0, 'ni encuentra a quién escribirle');
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000008');
+select pg_temp.expect_eq(public.can_use_chat(), false, 'un jugador menor no tiene mensajes');
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000005');
+select pg_temp.expect_eq(public.can_message('a0000000-0000-0000-0000-000000000003'), 2, 'la apoderada le escribe directo al DT de su club');
+select pg_temp.expect_eq(public.can_message('a0000000-0000-0000-0000-000000000002'), 2, 'y al administrador');
+select pg_temp.expect_eq(public.can_message('a0000000-0000-0000-0000-000000000091'), 1, 'a un administrador de otro club, como solicitud');
+select pg_temp.expect_eq(public.can_message('a0000000-0000-0000-0000-000000000092'), 0, 'a una apoderada de otro club, no');
+select pg_temp.expect_eq(public.can_message('a0000000-0000-0000-0000-000000000008'), 0, 'a un menor, nunca');
+select pg_temp.expect_eq((select bool_and(person->>'role' is not null) from public.chat_people()), true, 'el buscador solo trae a quienes usan mensajes');
+select pg_temp.expect_eq((select count(*) from public.chat_people('lejana'))::int, 0, 'no encuentra apoderados de otros clubes');
+
+-- Conversación directa
+select set_config('t.c1', public.chat_open('a0000000-0000-0000-0000-000000000003')::text, false) is not null;
+select pg_temp.expect_eq(public.chat_open('a0000000-0000-0000-0000-000000000003')::text, current_setting('t.c1'), 'abrir otra vez usa el mismo chat');
+select public.chat_send('f1000000-0000-0000-0000-000000000001', current_setting('t.c1')::uuid, 'text', 'Buenas tardes, profe') is not null;
+select public.chat_send('f1000000-0000-0000-0000-000000000001', current_setting('t.c1')::uuid, 'text', 'Buenas tardes, profe') is not null;
+select pg_temp.expect_eq((select count(*) from public.chat_messages(current_setting('t.c1')::uuid))::int, 1, 'reintentar un envío no lo duplica');
+select pg_temp.expect_fail(format($$select public.chat_send(gen_random_uuid(), %L, 'text', '   ')$$, current_setting('t.c1')), 'un texto vacío no se envía');
+select pg_temp.expect_fail(format($$select public.chat_send(gen_random_uuid(), %L, 'image', '', 'x/y/z.jpg')$$, current_setting('t.c1')), 'una ruta ajena se rechaza');
+select pg_temp.expect_fail(format($$insert into public.messages (id, conversation_id, sender_id, kind, body) values (gen_random_uuid(), %L, auth.uid(), 'text', 'x')$$, current_setting('t.c1')), 'nadie escribe directo en la tabla');
+insert into storage.objects (bucket_id, name) values ('chat-media', current_setting('t.c1') || '/a0000000-0000-0000-0000-000000000005/f1000000-0000-0000-0000-000000000002.m4a');
+select pg_temp.expect_fail(format($$insert into storage.objects (bucket_id, name) values ('chat-media', %L)$$, current_setting('t.c1') || '/a0000000-0000-0000-0000-000000000003/x.jpg'), 'no se sube en la carpeta de la otra persona');
+select public.chat_send('f1000000-0000-0000-0000-000000000002', current_setting('t.c1')::uuid, 'audio', '', current_setting('t.c1') || '/a0000000-0000-0000-0000-000000000005/f1000000-0000-0000-0000-000000000002.m4a', null, null, null, 3200, array[1,50,100]::smallint[]) is not null;
+with d as (delete from storage.objects where bucket_id = 'chat-media' returning 1)
+select pg_temp.expect_eq((select count(*) from d)::int, 0, 'un archivo enviado no se borra');
+select pg_temp.as_su();
+select pg_temp.expect_eq((select count(*) from public.notifications where kind = 'chat_message' and user_id = 'a0000000-0000-0000-0000-000000000003' and read_at is null)::int, 1, 'varios mensajes dejan un solo aviso por chat');
+select pg_temp.expect_eq((select bool_or(body like '%Buenas%') from public.notifications where kind = 'chat_message'), false, 'el aviso no lleva el texto');
+
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000003');
+select pg_temp.expect_eq((select unread || '|' || last_text from public.chat_list()), '2|🎤 Nota de voz', 'el DT ve el chat con 2 sin leer');
+select pg_temp.expect_eq((select count(*) from storage.objects where bucket_id = 'chat-media')::int, 1, 'y puede abrir la nota de voz');
+select pg_temp.expect_eq((select count(*) from public.my_notifications() where kind = 'chat_message')::int, 0, 'los chats no llenan la campana');
+select public.chat_read(current_setting('t.c1')::uuid);
+select pg_temp.expect_eq((select unread from public.chat_list()), 0, 'al leer ya no hay pendientes');
+select public.chat_react('f1000000-0000-0000-0000-000000000001', '❤️');
+select public.chat_send('f1000000-0000-0000-0000-000000000003', current_setting('t.c1')::uuid, 'text', 'Hola, dígame', null, null, null, null, null, null, 'f1000000-0000-0000-0000-000000000001') is not null;
+select pg_temp.expect_fail($$select public.chat_unsend('f1000000-0000-0000-0000-000000000001')$$, 'no se anula un mensaje ajeno');
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000005');
+select pg_temp.expect_eq((public.chat_info(current_setting('t.c1')::uuid)->>'other_read_at') is not null, true, 'quien envió sabe que lo vieron');
+select pg_temp.expect_eq((select reply->>'text' from public.chat_messages(current_setting('t.c1')::uuid) where id = 'f1000000-0000-0000-0000-000000000003'), 'Buenas tardes, profe', 'una respuesta muestra a qué responde');
+select pg_temp.expect_eq((select reactions->0->>'emoji' from public.chat_messages(current_setting('t.c1')::uuid) where id = 'f1000000-0000-0000-0000-000000000001'), '❤️', 'y las reacciones');
+select public.chat_unsend('f1000000-0000-0000-0000-000000000002');
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000003');
+select pg_temp.expect_eq((select deleted and path is null and body = '' from public.chat_messages(current_setting('t.c1')::uuid) where id = 'f1000000-0000-0000-0000-000000000002'), true, 'al anular el envío el contenido desaparece');
+select pg_temp.expect_eq((select count(*) from storage.objects where bucket_id = 'chat-media')::int, 0, 'y el archivo ya no se abre');
+select public.chat_report('f1000000-0000-0000-0000-000000000001', 'harassment');
+select pg_temp.expect_fail($$select public.chat_report('f1000000-0000-0000-0000-000000000001', 'spam')$$, 'no se reporta dos veces');
+select pg_temp.expect_fail($$select public.chat_report('f1000000-0000-0000-0000-000000000003', 'spam')$$, 'ni un mensaje propio');
+select pg_temp.as_su();
+select pg_temp.expect_eq((select path is not null from public.message_trash where message_id = 'f1000000-0000-0000-0000-000000000002'), true, 'lo anulado queda como registro');
+select pg_temp.expect_eq((select count(*) from public.notifications where kind = 'moderation_message_report')::int > 0, true, 'el superadmin se entera del reporte');
+
+-- Nadie más entra
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000002');
+select pg_temp.expect_eq((select count(*) from public.messages)::int, 0, 'el administrador del club no lee chats ajenos');
+select pg_temp.expect_eq((select count(*) from public.chat_messages(current_setting('t.c1')::uuid))::int, 0, 'tampoco con la función');
+select pg_temp.expect_fail(format($$select public.chat_info(%L)$$, current_setting('t.c1')), 'ni ve con quién se habla');
+select pg_temp.expect_fail(format($$select public.chat_send(gen_random_uuid(), %L, 'text', 'Hola')$$, current_setting('t.c1')), 'ni escribe en él');
+select pg_temp.expect_fail($$select public.chat_react('f1000000-0000-0000-0000-000000000001', '👍')$$, 'ni reacciona');
+select pg_temp.expect_fail($$select * from public.message_trash$$, 'nadie lee lo anulado');
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000001');
+select pg_temp.expect_eq((select count(*) from public.messages)::int, 0, 'ni el superadmin lee los chats');
+
+-- Solicitud entre clubes
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000005');
+select set_config('t.c2', public.chat_open('a0000000-0000-0000-0000-000000000091')::text, false) is not null;
+select pg_temp.expect_fail(format($$insert into storage.objects (bucket_id, name) values ('chat-media', %L)$$, current_setting('t.c2') || '/a0000000-0000-0000-0000-000000000005/x.jpg'), 'en una solicitud no se suben archivos');
+select public.chat_send('f1000000-0000-0000-0000-000000000011', current_setting('t.c2')::uuid, 'text', 'Quisiera información de las pruebas') is not null;
+select pg_temp.expect_fail(format($$select public.chat_send(gen_random_uuid(), %L, 'text', 'insisto')$$, current_setting('t.c2')), 'solo un mensaje hasta que acepte');
+select pg_temp.expect_eq((public.chat_info(current_setting('t.c2')::uuid)->>'waiting')::boolean, true, 'la app sabe que está esperando');
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000091');
+select pg_temp.expect_eq((select status || '|' || i_started from public.chat_list()), 'request|false', 'llega como solicitud');
+select public.chat_answer(current_setting('t.c2')::uuid, false);
+select pg_temp.expect_eq((select count(*) from public.chat_list())::int, 0, 'al rechazarla desaparece');
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000005');
+select pg_temp.expect_eq(public.chat_info(current_setting('t.c2')::uuid)->>'status', 'request', 'a quien la envió no se le dice que la rechazaron');
+select pg_temp.expect_fail(format($$select public.chat_answer(%L, true)$$, current_setting('t.c2')), 'nadie acepta su propia solicitud');
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000091');
+select public.chat_send('f1000000-0000-0000-0000-000000000012', current_setting('t.c2')::uuid, 'text', 'Claro, le cuento') is not null;
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000005');
+select public.chat_send('f1000000-0000-0000-0000-000000000013', current_setting('t.c2')::uuid, 'text', 'Gracias') is not null;
+select pg_temp.expect_eq((select status from public.chat_list() where id = current_setting('t.c2')::uuid), 'active', 'responder es aceptar');
+
+-- Publicación compartida: cada quien ve solo lo que puede ver
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000003');
+select public.chat_send('f1000000-0000-0000-0000-000000000021', current_setting('t.c1')::uuid, 'post', '', null, null, null, null, null, null, null, 'f0000000-0000-0000-0000-000000000012') is not null;
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000005');
+select pg_temp.expect_eq((select post->>'author' from public.chat_messages(current_setting('t.c1')::uuid) where id = 'f1000000-0000-0000-0000-000000000021'), 'Diego DT', 'se comparte una publicación');
+select pg_temp.expect_fail(format($$select public.chat_send(gen_random_uuid(), %L, 'post', '', null, null, null, null, null, null, null, 'f0000000-0000-0000-0000-000000000003')$$, current_setting('t.c2')), 'no se comparte una que no se puede ver');
+
+-- Silenciar, ocultar y bloquear
+select public.chat_mute(current_setting('t.c1')::uuid, true);
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000003');
+select public.chat_send('f1000000-0000-0000-0000-000000000031', current_setting('t.c1')::uuid, 'text', 'Mañana a las 4') is not null;
+select pg_temp.as_su();
+select pg_temp.expect_eq((select count(*) from public.notifications where kind = 'chat_message' and user_id = 'a0000000-0000-0000-0000-000000000005' and read_at is null and data->>'conversation_id' = current_setting('t.c1'))::int, 0, 'un chat silenciado no avisa');
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000005');
+select public.chat_hide(current_setting('t.c1')::uuid);
+select pg_temp.expect_eq((select count(*) from public.chat_list() where id = current_setting('t.c1')::uuid)::int, 0, 'ocultar el chat lo quita de mi bandeja');
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000003');
+select pg_temp.expect_eq((select count(*) from public.chat_messages(current_setting('t.c1')::uuid))::int > 3, true, 'pero la otra persona lo conserva');
+select public.toggle_block('a0000000-0000-0000-0000-000000000005') is not null;
+select pg_temp.expect_fail(format($$select public.chat_send(gen_random_uuid(), %L, 'text', 'Hola')$$, current_setting('t.c1')), 'con un bloqueo no se escribe');
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000005');
+select pg_temp.expect_fail(format($$select public.chat_send(gen_random_uuid(), %L, 'text', 'Hola')$$, current_setting('t.c1')), 'en ningún sentido');
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000003');
+select public.toggle_block('a0000000-0000-0000-0000-000000000005') is not null;
+select pg_temp.as_su();
+select pg_temp.expect_eq((select public from storage.buckets where id = 'chat-media'), false, 'el bucket de chats es privado');
+set role anon;
+select pg_temp.expect_fail($$select * from public.chat_list()$$, 'anon no ve chats');
+select pg_temp.expect_fail($$select public.chat_open('a0000000-0000-0000-0000-000000000003')$$, 'anon no abre chats');
+reset role;
+
+select pg_temp.as_su();
 \echo '=== TODAS LAS PRUEBAS PASARON ==='

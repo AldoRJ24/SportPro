@@ -63,6 +63,10 @@ import kotlinx.serialization.Serializable
 @Serializable data class StoryRoute(val kind: String, val id: String)
 @Serializable data class TagRoute(val tag: String)
 @Serializable data object BlockedAccountsRoute
+
+// Mensajes directos (migración 036)
+@Serializable data object ChatsRoute
+@Serializable data class ChatRoute(val chatId: String)
 @Serializable data class PostRoute(val postId: String)
 
 // Perfil público de una persona (user), un club (academy) o un equipo (team). Migración 032

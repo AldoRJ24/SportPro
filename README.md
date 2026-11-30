@@ -14,6 +14,7 @@ Proyecto universitario. Todo lo que aparece en la app funciona con datos reales 
 - **Correcciones:** corregir o anular un evento con motivo; nada se borra.
 - **Resumen con IA:** al terminar, la IA redacta un borrador solo con los eventos registrados. El DT lo revisa, lo edita y lo publica.
 - **Red social:** publicaciones de texto, fotos o video con audiencia, me gusta, comentarios moderados y guardados privados; perfiles públicos y burbujas «en vivo».
+- **Mensajes directos:** chat privado entre administradores, entrenadores y apoderados, con texto, fotos, videos, notas de voz y publicaciones compartidas.
 - **Mensualidades (simuladas):** el DT elige quién paga, la familia informa el pago y el administrador lo confirma.
 - **Documentos:** DNI, ficha médica, seguro y autorización de viaje en un almacenamiento privado, con aprobación del DT o el administrador.
 - **Avisos de pruebas:** las academias publican pruebas, las familias buscan con filtros e inscriben a sus hijos.
@@ -154,6 +155,7 @@ En Supabase → **SQL Editor**, ejecuta las migraciones de `supabase/migrations/
 | 033 | `20261129130000_player_bio.sql` | Descripción en la ficha del jugador |
 | 034 | `20261130100000_social_plus.sql` | Bloqueos, nombres de usuario, menciones, hashtags y avisos sociales |
 | 035 | `20261130110000_stories_push.sql` | Historias de 24 horas y notificaciones push |
+| 036 | `20261130120000_direct_messages.sql` | Mensajes directos entre dos personas, solicitudes y bucket privado de archivos |
 
 Las migraciones 002 a 017 se pueden volver a ejecutar sin romper nada.
 
@@ -221,19 +223,19 @@ El detalle de la revisión final está en [docs/seguridad.md](docs/seguridad.md)
 
 ## Pruebas
 
-Tests unitarios de la lógica pura (128 tests, sin red ni emulador):
+Tests unitarios de la lógica pura (222 tests, sin red ni emulador):
 
 ```bash
 ./gradlew.bat testDebugUnitTest
 ```
 
-Pruebas de SQL (auditoría de seguridad de 12 reglas y prueba de humo de 449 checks). Con Docker Desktop abierto y desde Git Bash:
+Pruebas de SQL (auditoría de seguridad de 16 reglas y prueba de humo de 723 checks). Con Docker Desktop abierto y desde Git Bash:
 
 ```bash
 bash supabase/test/run_local.sh
 ```
 
-El script levanta un Postgres desechable, aplica las 17 migraciones dos veces para comprobar que son repetibles, audita los permisos y recorre los flujos completos con usuarios de prueba ficticios. No toca el proyecto real de Supabase.
+El script levanta un Postgres desechable, aplica las 36 migraciones dos veces para comprobar que son repetibles, audita los permisos y recorre los flujos completos con usuarios de prueba ficticios. No toca el proyecto real de Supabase.
 
 ## Documentación
 
@@ -250,6 +252,7 @@ El script levanta un Postgres desechable, aplica las 17 migraciones dos veces pa
 
 ## Limitaciones conocidas
 
-- **Notificaciones push:** llegan en tiempo real solo con la app abierta. No hay envío con la app cerrada.
+- **Notificaciones push:** con la app cerrada llegan por Firebase; hace falta Google Play Services en el celular.
+- **Mensajes:** no van cifrados de extremo a extremo. Los reportes se revisan desde el panel de Supabase; la app todavía no tiene esa pantalla.
 - **Mensualidades:** son un registro de pagos hechos por fuera; no hay pasarela de pago.
 - **Idioma:** la interfaz está solo en español.

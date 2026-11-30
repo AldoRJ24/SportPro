@@ -34,6 +34,9 @@ object Push {
     /** La app está en pantalla: no se muestra la notificación del sistema (hay un aviso dentro de la app). */
     @Volatile var inForeground: Boolean = false
 
+    /** Chat que está en pantalla: sus mensajes no se anuncian. */
+    @Volatile var openChat: String? = null
+
     fun install(context: Context) {
         PushNotifier.createChannels(context)
         if (!enabled) return
@@ -109,7 +112,8 @@ class SportProMessagingService : FirebaseMessagingService() {
                 runCatching {
                     container.auth.awaitReady()
                     val rows = container.account.notifications(limit = 40)
-                    val row = rows.firstOrNull { it.id == id } ?: return@runCatching
+                    // Los mensajes no están en la lista de la campana: se piden por su id
+                    val row = rows.firstOrNull { it.id == id } ?: container.account.notification(id) ?: return@runCatching
                     if (row.isUnread) PushNotifier.show(this@SportProMessagingService, container, row, rows)
                 }
             }
@@ -128,6 +132,12 @@ class PushActionReceiver : BroadcastReceiver() {
         container.appScope.launch {
             try {
                 container.auth.awaitReady()
+                val chat = intent.getStringExtra(EXTRA_CHAT)
+                val text = androidx.core.app.RemoteInput.getResultsFromIntent(intent)?.getCharSequence(KEY_REPLY)?.toString()?.trim()
+                if (chat != null && !text.isNullOrEmpty()) {
+                    container.chat.send(java.util.UUID.randomUUID().toString(), chat, "text", text.take(2000))
+                    container.chat.read(chat)
+                }
                 if (callup != null) container.club.respondCallup(callup, intent.getBooleanExtra(EXTRA_ACCEPT, false))
                 container.account.markRead(ids)
                 PushNotifier.dismiss(context, tag)
@@ -141,6 +151,8 @@ class PushActionReceiver : BroadcastReceiver() {
 
     companion object {
         const val EXTRA_IDS = "ids"
+        const val EXTRA_CHAT = "chat"
+        const val KEY_REPLY = "reply"
         const val EXTRA_CALLUP = "callup"
         const val EXTRA_ACCEPT = "accept"
         const val EXTRA_TAG = "tag"

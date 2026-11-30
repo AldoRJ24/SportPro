@@ -53,7 +53,7 @@ object PushNotifier {
             manager.createNotificationChannel(
                 NotificationChannel(
                     f.name.lowercase(), AppText.get(channelName(f)),
-                    if (f == NotificationFamily.MATCHES) NotificationManager.IMPORTANCE_HIGH else NotificationManager.IMPORTANCE_DEFAULT,
+                    if (f == NotificationFamily.MATCHES || f == NotificationFamily.MESSAGES) NotificationManager.IMPORTANCE_HIGH else NotificationManager.IMPORTANCE_DEFAULT,
                 ).apply {
                     description = AppText.get(channelDescription(f))
                     enableVibration(true)
@@ -66,6 +66,7 @@ object PushNotifier {
     }
 
     private fun channelName(f: NotificationFamily) = when (f) {
+        NotificationFamily.MESSAGES -> R.string.chat_title
         NotificationFamily.SOCIAL -> R.string.push_channel_social
         NotificationFamily.MATCHES -> R.string.push_channel_matches
         NotificationFamily.CLUB -> R.string.push_channel_club
@@ -73,6 +74,7 @@ object PushNotifier {
     }
 
     private fun channelDescription(f: NotificationFamily) = when (f) {
+        NotificationFamily.MESSAGES -> R.string.push_channel_messages_desc
         NotificationFamily.SOCIAL -> R.string.push_channel_social_desc
         NotificationFamily.MATCHES -> R.string.push_channel_matches_desc
         NotificationFamily.CLUB -> R.string.push_channel_club_desc
@@ -80,6 +82,7 @@ object PushNotifier {
     }
 
     fun color(f: NotificationFamily): Int = when (f) {
+        NotificationFamily.MESSAGES -> 0xFF3B6FF6.toInt()
         NotificationFamily.SOCIAL -> 0xFF1D4ED8.toInt()
         NotificationFamily.MATCHES -> 0xFFE02D3C.toInt()
         NotificationFamily.CLUB -> 0xFF0E9F6E.toInt()
@@ -156,6 +159,26 @@ object PushNotifier {
         }
 
         when {
+            row.kind == "chat_message" -> {
+                // El texto se pide aquí, con la sesión del celular: nunca pasó por Google
+                val chatId = row.dataString("conversation_id")
+                val face = avatar ?: NotificationArt.avatar(row.title, null)
+                val sender = Person.Builder().setName(row.title).setIcon(IconCompat.createWithBitmap(face)).setKey(row.actorId).build()
+                val unread = chatId?.let { runCatching { container.chat.messages(it, limit = 8) }.getOrNull() }.orEmpty()
+                    .takeWhile { !it.mine }.filterNot { it.deleted }.take(6)
+                val style = NotificationCompat.MessagingStyle(Person.Builder().setName(AppText.get(R.string.push_me)).build())
+                if (unread.isEmpty()) style.addMessage(row.body.orEmpty(), System.currentTimeMillis(), sender)
+                unread.reversed().forEach { m -> style.addMessage(com.sportpro.app.ui.chat.previewOf(m), parseInstant(m.createdAt)?.toEpochMilli() ?: 0L, sender) }
+                builder.setStyle(style).setCategory(NotificationCompat.CATEGORY_MESSAGE).setPriority(NotificationCompat.PRIORITY_HIGH).setOnlyAlertOnce(false)
+                if (chatId != null && unread.isNotEmpty()) {
+                    // Responder sin abrir la app
+                    builder.addAction(
+                        NotificationCompat.Action.Builder(0, AppText.get(R.string.push_reply), reply(context, group, chatId))
+                            .addRemoteInput(androidx.core.app.RemoteInput.Builder(PushActionReceiver.KEY_REPLY).setLabel(AppText.get(R.string.chat_placeholder)).build())
+                            .setAllowGeneratedReplies(true).build(),
+                    )
+                }
+            }
             row.kind == "match_live" -> {
                 val match = row.dataString("match_id")?.let { runCatching { container.matches.getMatch(it) }.getOrNull() }
                 if (match != null) {
@@ -223,6 +246,18 @@ object PushNotifier {
             putExtra(PushActionReceiver.EXTRA_TAG, group.key)
         },
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    private fun reply(context: Context, group: NotificationGroup, chatId: String): PendingIntent = PendingIntent.getBroadcast(
+        context, group.key.hashCode() * 31 + 7,
+        Intent(context, PushActionReceiver::class.java).apply {
+            action = "com.sportpro.app.NOTIFICATION.reply.${group.key}"
+            putExtra(PushActionReceiver.EXTRA_IDS, group.rows.map { it.id }.toTypedArray())
+            putExtra(PushActionReceiver.EXTRA_CHAT, chatId)
+            putExtra(PushActionReceiver.EXTRA_TAG, group.key)
+        },
+        // Mutable: Android agrega aquí el texto escrito. El destino es fijo (componente propio)
+        PendingIntent.FLAG_UPDATE_CURRENT or if (android.os.Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0,
     )
 
     private suspend fun download(url: String?): Bitmap? = if (url == null) null else withContext(Dispatchers.IO) {

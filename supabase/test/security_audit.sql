@@ -78,7 +78,8 @@ select pg_temp.expect_none(
                          'match_summaries', 'match_summary_versions', 'match_event_revisions', 'match_operators', 'match_favorites', 'match_challenges', 'match_referee_links', 'match_lineup_submissions',
                          'match_lineup_formations', 'coach_formations', 'team_favorites',
                          'guardian_player_links', 'posts', 'post_media', 'post_saves', 'post_reports', 'profile_follows',
-                         'user_blocks', 'post_mentions', 'post_hashtags', 'stories', 'story_views', 'device_tokens', 'push_config')),
+                         'user_blocks', 'post_mentions', 'post_hashtags', 'stories', 'story_views', 'device_tokens', 'push_config',
+                         'conversations', 'conversation_members', 'messages', 'message_reactions', 'message_trash', 'message_reports')),
   'las tablas sensibles solo se escriben por funciones');
 
 -- 6) Nada se borra: no hay permiso de DELETE sobre historial, jugadores, plantel ni eventos
@@ -114,6 +115,15 @@ select pg_temp.expect_none(
   (select string_agg(polname, ', ') from pg_policy
     where polrelid = 'storage.objects'::regclass and polname like 'documents\_%' and polcmd in ('w', 'd')),
   'no hay políticas de UPDATE ni DELETE sobre los documentos');
+
+-- 10a) Los chats son privados: nada se modifica una vez subido
+select pg_temp.expect_none(
+  (select 'chat-media es público' from storage.buckets where id = 'chat-media' and public),
+  'el bucket chat-media es privado');
+select pg_temp.expect_none(
+  (select string_agg(polname, ', ') from pg_policy
+    where polrelid = 'storage.objects'::regclass and polname like 'chat_media_files_%' and polcmd = 'w'),
+  'no hay política de UPDATE sobre los archivos de chats');
 
 -- 10) Los archivos de publicaciones son privados y no se modifican una vez subidos
 select pg_temp.expect_none(

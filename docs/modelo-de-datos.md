@@ -101,6 +101,17 @@ El diagrama muestra solo las relaciones principales. Las tablas completas están
 | `post_likes` | Me gusta de cada usuario en una publicación | Uno por usuario y publicación. Su columna `match_id` es el id de la publicación |
 | `post_comments` | Comentarios de una publicación | Al moderar se vacía el texto, pero la fila queda y el original va a auditoría |
 
+### Mensajes directos
+
+| Tabla | Qué guarda | Notas |
+|---|---|---|
+| `conversations` | Las dos personas, quién empezó y el estado (activa, solicitud, rechazada) | Una por pareja |
+| `conversation_members` | Hasta dónde leyó cada una, si silenció y desde cuándo lo ocultó | Ocultar no borra los mensajes de la otra persona |
+| `messages` | Texto, foto, video, voz o publicación compartida, con la respuesta citada | El id lo crea el celular |
+| `message_reactions` | Reacción de cada persona | Una por persona y mensaje |
+| `message_trash` | Contenido de los envíos anulados | No se lee desde la app |
+| `message_reports` | Mensajes reportados, con copia | Uno por persona y mensaje |
+
 ## 5. Mensualidades (simuladas)
 
 | Tabla | Qué guarda | Notas |
@@ -138,6 +149,7 @@ Los archivos están en el bucket privado `documents` de Storage, en la carpeta `
 | `avatars` | Sí | Fotos de perfil | Cada adulto, solo en su carpeta. Los menores no pueden publicar foto |
 | `academy-logos` | Sí | Foto de la academia y de sus equipos | El administrador, en la carpeta de su academia; el administrador o el DT del equipo, en `teams/{equipo}` |
 | `post-media` | **No** | Fotos y videos de publicaciones | Entrenadores y administradores, solo en su carpeta; un archivo publicado no se cambia |
+| `chat-media` | **No** | Fotos, videos y notas de voz de los chats | Cada persona, en la carpeta de su chat; solo lo abren las dos |
 | `documents` | **No** | Documentos de jugadores | El apoderado (o el jugador adulto), solo en la carpeta del jugador |
 
 ## Funciones del servidor
@@ -156,6 +168,7 @@ La app llama a funciones SQL (RPC) para todo lo que cambia datos sensibles. Las 
 | Cuentas y familia | `my_account`, `redeem_invitation`, `request_guardian_link`, `respond_guardian_link`, `create_child_player` |
 | Equipos | `team_join_code`, `request_team_join`, `respond_team_join`, `team_set_jersey`, `team_remove_player` |
 | Feed | `get_feed`, `toggle_post_like`, `add_post_comment`, `delete_post_comment` |
+| Mensajes | `chat_open`, `chat_send`, `chat_list`, `chat_messages`, `chat_answer`, `chat_unsend`, `chat_report`, `chat_people` |
 | Mensualidades | `fee_set_plan`, `fee_set_player`, `fee_generate_charges`, `fee_report_payment`, `fee_decide_payment`, `fee_statement` |
 | Documentos | `doc_register`, `doc_review`, `doc_list`, `doc_team_status` |
 | Pruebas | `tryout_create`, `tryout_search`, `tryout_apply`, `tryout_decide` |

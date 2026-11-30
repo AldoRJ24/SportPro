@@ -1,11 +1,26 @@
 package com.sportpro.app.ui.navigation
 
+import com.sportpro.app.ui.feed.LocalSharePost
+import com.sportpro.app.ui.chat.SharePostSheet
+import com.sportpro.app.ui.chat.ChatScreen
+import com.sportpro.app.ui.chat.ChatListScreen
+import com.sportpro.app.ui.chat.ChatInboxViewModel
+import com.sportpro.app.core.data.NotificationRow
+import com.sportpro.app.core.data.ChatRow
+import androidx.compose.ui.draw.clip
+import androidx.compose.runtime.remember
+import androidx.compose.material3.Text
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.padding
 import com.sportpro.app.ui.profile.BlockedAccountsScreen
 import com.sportpro.app.ui.notifications.PushPermissionPrimer
 import com.sportpro.app.ui.notifications.InAppNotificationBanner
 import com.sportpro.app.ui.feed.TagScreen
 import com.sportpro.app.ui.feed.StoryViewerScreen
 import com.sportpro.app.ui.components.rememberPhotoZoomState
+import com.sportpro.app.ui.components.rememberVideoViewerState
+import com.sportpro.app.ui.components.VideoViewer
+import com.sportpro.app.ui.components.LocalVideoViewer
 import com.sportpro.app.ui.components.PhotoZoomHost
 import com.sportpro.app.ui.components.LocalPhotoZoom
 import com.sportpro.app.core.data.target
@@ -153,6 +168,7 @@ fun MainShell(session: SessionViewModel) {
     val onBell: () -> Unit = { nav.navigate(NotificationsRoute) }
     val openMatch: (String) -> Unit = { id -> nav.navigate(MatchDetailRoute(id)) }
     val openPlayer: (String) -> Unit = { id -> nav.navigate(PlayerProfileRoute(id)) }
+    val openChat: (String) -> Unit = { id -> nav.navigate(ChatRoute(id)) { launchSingleTop = true } }
     val openTag: (String) -> Unit = { tag -> nav.navigate(TagRoute(tag)) }
     val openPost: (String) -> Unit = { id -> nav.navigate(PostRoute(id)) }
     // Mi propio perfil es la pestaña; el de los demás (y el de clubes y equipos), la pantalla pública
@@ -166,6 +182,7 @@ fun MainShell(session: SessionViewModel) {
             NotificationTarget.Challenges -> nav.navigate(ChallengesRoute)
             NotificationTarget.Feed -> nav.navigateToTab(HomeRoute)
             is NotificationTarget.Post -> openPost(target.postId)
+            is NotificationTarget.Chat -> openChat(target.chatId)
             is NotificationTarget.User -> openProfile("user", target.userId)
             NotificationTarget.Profile -> nav.navigateToTab(ProfileRoute)
             NotificationTarget.MyFees -> nav.navigate(FeeStatementRoute())
@@ -201,12 +218,29 @@ fun MainShell(session: SessionViewModel) {
     val pendingPush by PushLinks.pending.collectAsStateWithLifecycle()
     LaunchedEffect(pendingPush, familyUi.notifications) {
         val id = pendingPush ?: return@LaunchedEffect
-        val row = familyUi.notifications.firstOrNull { it.id == id } ?: return@LaunchedEffect
+        // Los avisos de chat no están en la lista: se piden por su id
+        val row = familyUi.notifications.firstOrNull { it.id == id } ?: runCatching { container.account.notification(id) }.getOrNull() ?: return@LaunchedEffect
         PushLinks.clear()
         shellFamily.markRead(id)
         row.target()?.let(openTarget)
     }
     val photoZoom = rememberPhotoZoomState()
+    val videoViewer = rememberVideoViewerState()
+
+    // Mensajes: bandeja única para el globo, la lista y el aviso dentro de la app
+    val inbox: ChatInboxViewModel = viewModel(key = "inbox-${ctx?.userId}") { ChatInboxViewModel(container) }
+    val inboxUi by inbox.ui.collectAsStateWithLifecycle()
+    LaunchedEffect(inbox, ctx?.memberships, ctx?.children) { if (ctx != null) inbox.start() }
+    val newMessage = remember(inboxUi.chats) { inboxUi.chats.firstOrNull { it.unread > 0 && !it.lastMine && !it.muted && it.id != Push.openChat }?.let(::chatNotice) }
+    var sharing by rememberSaveable { mutableStateOf<String?>(null) }
+    val sharedText = stringResource(R.string.chat_shared)
+    var shellNotice by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(shellNotice) {
+        if (shellNotice != null) {
+            kotlinx.coroutines.delay(2_600)
+            shellNotice = null
+        }
+    }
     LaunchedEffect(newest?.id) {
         if (newest != null && newest.isUnread && newest.kind == "team_join_answer") session.refreshContext()
     }
@@ -249,6 +283,8 @@ fun MainShell(session: SessionViewModel) {
         LocalShellHaze provides shellHaze,
         LocalBottomBarInset provides barInset,
         LocalPhotoZoom provides photoZoom,
+        LocalVideoViewer provides videoViewer,
+        LocalSharePost provides if (inboxUi.canUse == true) ({ id -> sharing = id }) else null,
     ) {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Box(
@@ -266,6 +302,8 @@ fun MainShell(session: SessionViewModel) {
                 exitTransition = { if (betweenTabs(initialState.destination, targetState.destination)) ScreenMotion.tabExit else ScreenMotion.pushExit },
                 popEnterTransition = { if (betweenTabs(initialState.destination, targetState.destination)) ScreenMotion.tabEnter else ScreenMotion.popEnter },
                 popExitTransition = { if (betweenTabs(initialState.destination, targetState.destination)) ScreenMotion.tabExit else ScreenMotion.popExit },
+                predictivePopEnterTransition = { edge -> if (betweenTabs(initialState.destination, targetState.destination)) ScreenMotion.tabEnter else ScreenMotion.gestureEnter(edge) },
+                predictivePopExitTransition = { edge -> if (betweenTabs(initialState.destination, targetState.destination)) ScreenMotion.tabExit else ScreenMotion.gestureExit(edge) },
             ) {
                 composable<HomeRoute> {
                     HomeScreen(
@@ -276,6 +314,8 @@ fun MainShell(session: SessionViewModel) {
                         onCreateStory = { nav.navigate(CreatePostRoute(story = true)) },
                         onOpenStory = { kind, id -> nav.navigate(StoryRoute(kind, id)) },
                         onOpenTag = openTag,
+                        onMessages = if (inboxUi.canUse == true) ({ nav.navigate(ChatsRoute) }) else null,
+                        unreadChats = inboxUi.unread,
                         onBell = onBell,
                     )
                 }
@@ -285,6 +325,10 @@ fun MainShell(session: SessionViewModel) {
                 }
                 composable<TagRoute> { entry ->
                     TagScreen(entry.toRoute<TagRoute>().tag, onBack = { nav.popBackStack() }, onOpenPost = openPost)
+                }
+                composable<ChatsRoute> { ChatListScreen(inbox, onBack = { nav.popBackStack() }, onOpenChat = openChat) }
+                composable<ChatRoute> { entry ->
+                    ChatScreen(entry.toRoute<ChatRoute>().chatId, onBack = { nav.popBackStack() }, onOpenProfile = openProfile, onOpenPost = openPost)
                 }
                 composable<BlockedAccountsRoute> { BlockedAccountsScreen(onBack = { nav.popBackStack() }) }
                 composable<CreatePostRoute> { entry ->
@@ -307,7 +351,7 @@ fun MainShell(session: SessionViewModel) {
                     PublicProfileScreen(
                         r.kind, r.id,
                         onBack = { nav.popBackStack() },
-                        onOpenProfile = openProfile, onOpenPlayer = openPlayer, onOpenMatch = openMatch, onOpenPost = openPost,
+                        onOpenProfile = openProfile, onOpenPlayer = openPlayer, onOpenMatch = openMatch, onOpenPost = openPost, onOpenChat = openChat,
                     )
                 }
                 composable<MatchesRoute> {
@@ -566,8 +610,9 @@ fun MainShell(session: SessionViewModel) {
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
-        // Encima de todo: la foto ampliada y el aviso que llega mientras se usa la app
+        // Encima de todo: la foto o el video a pantalla completa y el aviso que llega mientras se usa la app
         PhotoZoomHost(photoZoom)
+        VideoViewer(videoViewer)
         InAppNotificationBanner(
             newest.takeIf { destination?.hasRoute<NotificationsRoute>() != true && destination?.hasRoute<StoryRoute>() != true },
             onOpen = { n ->
@@ -576,10 +621,31 @@ fun MainShell(session: SessionViewModel) {
             },
             modifier = Modifier.align(Alignment.TopCenter),
         )
+        InAppNotificationBanner(
+            newMessage.takeIf { destination?.hasRoute<ChatsRoute>() != true && destination?.hasRoute<ChatRoute>() != true && destination?.hasRoute<StoryRoute>() != true },
+            onOpen = { n -> n.target()?.let(openTarget) },
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
+        shellNotice?.let { text ->
+            Text(
+                text, color = MaterialTheme.colorScheme.inverseOnSurface, style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = barInset + 24.dp).clip(RoundedCornerShape(50))
+                    .background(MaterialTheme.colorScheme.inverseSurface).padding(horizontal = 18.dp, vertical = 11.dp),
+            )
+        }
     }
+    sharing?.let { post -> SharePostSheet(post, onDismiss = { sharing = null }, onSent = { shellNotice = sharedText }, onError = { shellNotice = it }) }
     PushPermissionPrimer()
     }
 }
+
+/** Mensaje nuevo convertido en aviso, para mostrarlo con el mismo diseño. */
+private fun chatNotice(c: ChatRow) = NotificationRow(
+    id = "chat-${c.id}-${c.lastAt}", kind = "chat_message", title = c.person.name,
+    body = if (c.isRequest) AppText.get(R.string.chat_request_title, c.person.name) else c.lastText,
+    data = kotlinx.serialization.json.JsonObject(mapOf("conversation_id" to kotlinx.serialization.json.JsonPrimitive(c.id))),
+    createdAt = c.lastAt, actorId = c.person.userId, actorName = c.person.name, actorPhoto = c.person.photo,
+)
 
 /** ¿El cambio es de una pestaña a otra? (no hay «adelante» ni «atrás») */
 private fun betweenTabs(from: NavDestination, to: NavDestination): Boolean =

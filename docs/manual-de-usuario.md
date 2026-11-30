@@ -184,15 +184,29 @@ Con el menú ⋮ de tu publicación puedes editar el texto, desactivar los comen
 3. Para ver una: toca la burbuja con aro de colores. Toca a la derecha o izquierda para pasar, mantén presionado para pausar y desliza hacia abajo para cerrar.
 4. En la tuya ves cuántas personas la vieron y quiénes.
 
-### Ampliar una foto
+### Fotos y videos a pantalla completa
 
-Pellizca con dos dedos (vuelve sola al soltar) o **mantenla presionada** para abrirla a pantalla completa: ahí puedes hacer zoom, doble toque y bajarla con el dedo para cerrar.
+- **Foto:** tócala para abrirla. Si hay varias, desliza hacia los lados. Doble toque o dos dedos para hacer zoom.
+- **Video:** tócalo para abrirlo con sonido, en el mismo segundo. Un toque pausa; la barra adelanta.
+- Para cerrar: la X, el gesto atrás o bajar con el dedo.
+- Sin abrirla: pellizca la foto (vuelve sola al soltar) o mantén presionado el video para pausarlo.
 
 ### Menciones, hashtags y bloqueos
 
 - Escribe `@` para mencionar a alguien o `#` para un hashtag; aparecen sugerencias. Tu nombre de usuario se cambia en Editar perfil.
 - En Explorar puedes buscar personas y ver los hashtags en tendencia.
 - Para bloquear: menú ⋮ del perfil o de la publicación. Para desbloquear: Perfil → ☰ → Cuentas bloqueadas.
+
+### Mensajes directos (DT, administrador y apoderado)
+
+1. En Inicio, toca el **avión de papel** junto a la campana. También puedes tocar «Mensaje» en un perfil.
+2. Escribe, o manda fotos y videos con el botón de la galería.
+3. **Nota de voz:** mantén presionado el micrófono y suelta para enviar; desliza a la izquierda para cancelar. Máximo 5 minutos.
+4. Desliza un mensaje hacia la derecha para responderlo. Mantenlo presionado para reaccionar, copiar, anular el envío o reportarlo.
+5. Para compartir una publicación, toca el avión debajo de ella.
+6. Desde el menú del chat puedes silenciarlo, ocultarlo o bloquear a la persona.
+
+Con alguien de otro club, tu primer mensaje le llega como **solicitud**: solo un texto, hasta que lo acepte. Dos apoderados de clubes distintos no pueden escribirse.
 
 ### Perfiles y guardados
 
@@ -274,7 +288,7 @@ Quien revisa las inscripciones ve a los menores como «Nombre I.».
 
 ## 14. Notificaciones
 
-- Llegan al instante mientras la app está abierta.
+- Llegan al instante con la app abierta y, si diste permiso, también cerrada. Los mensajes se pueden responder desde la notificación.
 - Están agrupadas por día. Tocar una la marca como leída y abre su pantalla.
 - «Marcar todo» las marca todas como leídas.
 - El engranaje abre los **ajustes**: puedes apagar convocatorias, partido en vivo, comentarios, solicitudes y documentos, o mensualidades.
@@ -283,6 +297,8 @@ Quien revisa las inscripciones ve a los menores como «Nombre I.».
 
 | Problema | Qué hacer |
 |---|---|
+| No veo el avión de los mensajes | Solo lo tienen DT, administradores y apoderados mayores de edad con su vínculo aprobado |
+| No puedo mandar fotos en un chat | Es una solicitud: espera a que la acepten |
 | No llega el correo de confirmación | Revisa Spam o Promociones. Se puede reenviar cada 60 segundos |
 | Al confirmar el correo no se abre la app | Abre el correo en el celular donde está instalada |
 | «Falta configuración» al abrir | Revisa `local.properties` y vuelve a sincronizar el proyecto |

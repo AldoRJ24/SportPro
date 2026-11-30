@@ -89,12 +89,11 @@ fun InAppNotificationBanner(newest: NotificationRow?, onOpen: (NotificationRow) 
     val haptics = rememberHaptics()
     LaunchedEffect(newest?.id) {
         val n = newest ?: return@LaunchedEffect
-        val first = lastId == null
         if (n.id == lastId) return@LaunchedEffect
         lastId = n.id
         // Solo lo que acaba de ocurrir: al abrir la app no se anuncia lo antiguo
         val age = System.currentTimeMillis() - (parseInstant(n.createdAt)?.toEpochMilli() ?: 0L)
-        if (first || !n.isUnread || age > 60_000) return@LaunchedEffect
+        if (!n.isUnread || age > 60_000) return@LaunchedEffect
         shown = n
         visible = true
         haptics.confirm()

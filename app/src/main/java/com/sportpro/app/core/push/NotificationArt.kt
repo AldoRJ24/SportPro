@@ -189,6 +189,7 @@ object NotificationArt {
         kind == "post_like" || kind == "comment_like" -> R.drawable.ic_heart
         kind.startsWith("post_comment") -> R.drawable.ic_comment
         kind == "mention" -> R.drawable.ic_at
+        kind == "chat_message" -> R.drawable.ic_send
         kind == "profile_follow" || kind == "player_follow" || kind.startsWith("team_join") || kind.startsWith("guardian_") || kind == "invite_used" -> R.drawable.ic_person_add
         kind == "callup" -> R.drawable.ic_ev_whistle
         kind.startsWith("match_") -> R.drawable.ic_ev_ball

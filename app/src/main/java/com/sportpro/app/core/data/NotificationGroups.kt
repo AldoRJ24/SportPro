@@ -9,9 +9,10 @@ import java.time.ZoneId
 // Lógica pura (sin Compose ni red): se puede probar con tests unitarios.
 
 /** Familia del aviso: define su color, su icono, su canal de Android y el filtro de la pantalla. */
-enum class NotificationFamily { SOCIAL, MATCHES, CLUB, PAYMENTS }
+enum class NotificationFamily { MESSAGES, SOCIAL, MATCHES, CLUB, PAYMENTS }
 
 fun notificationFamily(kind: String): NotificationFamily = when {
+    kind == "chat_message" -> NotificationFamily.MESSAGES
     isSocialKind(kind) || kind.startsWith("post_") || kind.startsWith("moderation_") -> NotificationFamily.SOCIAL
     kind == "callup" || kind.startsWith("match_") || kind.startsWith("team_event") -> NotificationFamily.MATCHES
     kind.startsWith("fee_") || kind.startsWith("subscription_") -> NotificationFamily.PAYMENTS
@@ -23,7 +24,7 @@ fun isSocialKind(kind: String): Boolean =
 
 /** Cosas de familia o dinero: en la pantalla bloqueada solo se ve un texto genérico. */
 fun isSensitiveKind(kind: String): Boolean =
-    kind.startsWith("guardian_") || kind.startsWith("document_") || kind.startsWith("fee_") || kind.startsWith("team_join") || kind == "callup"
+    kind == "chat_message" || kind.startsWith("guardian_") || kind.startsWith("document_") || kind.startsWith("fee_") || kind.startsWith("team_join") || kind == "callup"
 
 /** Sección de la lista. «Nuevas» = sin leer, sin importar el día. */
 enum class NotificationSection { NEW, TODAY, YESTERDAY, WEEK, MONTH, OLDER }
@@ -43,6 +44,7 @@ fun notificationSection(n: NotificationRow, today: LocalDate, zone: ZoneId = Zon
 /** Avisos con la misma clave se juntan: los me gusta de una publicación, los seguidores, los cobros… */
 fun notificationGroupKey(n: NotificationRow): String = when {
     n.kind == "post_like" -> "like:" + n.dataString("post_id")
+    n.kind == "chat_message" -> "chat:" + n.dataString("conversation_id")
     n.kind == "comment_like" -> "clike:" + n.dataString("comment_id")
     n.kind == "post_comment" -> "comment:" + (n.dataString("post_id") ?: n.dataString("match_id"))
     n.kind == "profile_follow" || n.kind == "player_follow" -> "follow"

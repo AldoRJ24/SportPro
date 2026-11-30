@@ -282,6 +282,18 @@ Cada decisión sigue el mismo formato: el problema, lo que se decidió, por qué
 
 **Costo.** La primera instalación muestra el aviso de Play Protect. Si se pierde la firma, no se puede actualizar. La obligatoria solo aparece al abrir o tras 30 minutos fuera, para no cortar un partido en vivo.
 
+## 29. Mensajes directos: quién puede escribir lo decide el servidor
+
+**Problema.** Un chat abierto permitiría que cualquiera contactara a una familia o a un menor.
+
+**Decisión.** Solo escriben administradores, entrenadores y apoderados adultos. Dentro del mismo club, directo. Entre clubes distintos, uno de los dos debe tener cargo y el primer mensaje llega como solicitud: un solo texto, sin archivos, hasta que lo acepten. Los jugadores no tienen chat. La regla (`_can_message`) se comprueba al abrir, al enviar y al reaccionar.
+
+**Envío.** El celular crea el id del mensaje antes de enviarlo y `chat_send` lo acepta una sola vez. Por eso un reintento tras un corte de red no lo duplica, y la burbuja aparece al instante. Los pendientes viven en memoria: si se cierra la app antes de que salgan, se pierden.
+
+**Tiempo real.** Los mensajes llegan por Postgres Changes con RLS. «Escribiendo…» va por un canal privado y no se guarda.
+
+**Costo.** No hay cifrado de extremo a extremo: complicaría los reportes y cambiar de celular. Nadie los lee desde la app salvo las dos personas, pero quien administra la base de datos sí podría.
+
 ## Antecedente
 
 `DISEÑO_TECNICO_W7.md`, en la raíz, es el diseño preliminar de la semana 7. Dos cosas cambiaron respecto a ese documento: la IA ya no recibe nombres de jugadores, sino seudónimos, y la llamada a la IA la hace el servidor en lugar de la app.

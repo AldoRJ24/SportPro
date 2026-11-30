@@ -16,7 +16,19 @@ import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.input.pointer.positionChanged
+import kotlinx.coroutines.flow.drop
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -76,9 +88,13 @@ import kotlin.math.roundToInt
  *  - PELLIZCAR con dos dedos: la foto se agranda por encima de toda la pantalla siguiendo los dedos y,
  *    al soltarla, vuelve sola a su lugar;
  *  - MANTENER PRESIONADA: la foto sale de su lugar y se abre a pantalla completa, donde se puede
- *    pellizcar, dar doble toque, moverla, y bajarla con el dedo para cerrar.
+ *    pellizcar, dar doble toque, moverla, y bajarla con el dedo para cerrar. Si es parte de una [PhotoGallery],
+ *    se desliza hacia los lados para ver las demás.
  * Hay un solo [PhotoZoomState] para toda la app; [PhotoZoomHost] lo dibuja encima de todo.
  */
+/** Fotos que van juntas (una publicación). [onPage] avisa cuál se está viendo, para volver a ese mismo lugar. */
+class PhotoGallery(val paths: List<String>, val load: suspend (String) -> ImageBitmap?, val onPage: (Int) -> Unit)
+
 @Stable
 class PhotoZoomState(private val scope: CoroutineScope) {
     internal var image by mutableStateOf<ImageBitmap?>(null)
@@ -86,6 +102,7 @@ class PhotoZoomState(private val scope: CoroutineScope) {
     internal var origin by mutableStateOf(Rect.Zero)
     internal var viewer by mutableStateOf(false)
     internal var crop by mutableStateOf(ContentScale.Crop)
+    internal var gallery by mutableStateOf<PhotoGallery?>(null)
     internal val scale = Animatable(1f)
     internal val offset = Animatable(Offset.Zero, Offset.VectorConverter)
 
@@ -125,7 +142,8 @@ class PhotoZoomState(private val scope: CoroutineScope) {
     }
 
     // ---- Visor ----
-    fun openViewer(k: String, img: ImageBitmap, bounds: Rect) {
+    fun openViewer(k: String, img: ImageBitmap, bounds: Rect, photos: PhotoGallery? = null) {
+        gallery = photos
         key = k
         image = img
         origin = bounds
@@ -151,6 +169,7 @@ class PhotoZoomState(private val scope: CoroutineScope) {
             viewer = false
             key = null
             image = null
+            gallery = null
         }
     }
 }
@@ -173,6 +192,11 @@ fun Modifier.zoomable(
     pinch: Boolean = true,
     onTap: (() -> Unit)? = null,
     onDoubleTap: (() -> Unit)? = null,
+    /** Reemplaza a «mantener presionada = ampliar». */
+    onLongPress: (() -> Unit)? = null,
+    /** Un toque también la amplía. */
+    tapOpens: Boolean = false,
+    gallery: PhotoGallery? = null,
     large: (suspend () -> ImageBitmap?)? = null,
 ): Modifier = composed {
     val zoom = LocalPhotoZoom.current
@@ -183,6 +207,16 @@ fun Modifier.zoomable(
     val tap by rememberUpdatedState(onTap)
     val double by rememberUpdatedState(onDoubleTap)
     val big by rememberUpdatedState(large)
+    val hold by rememberUpdatedState(onLongPress)
+    val photos by rememberUpdatedState(gallery)
+    val open = {
+        val bmp = img
+        if (zoom != null && bmp != null) {
+            haptics.tap()
+            zoom.openViewer(key, bmp, bounds, photos)
+            big?.let { load -> scope.launch { load()?.let { zoom.improve(key, it) } } }
+        }
+    }
     this
         .onGloballyPositioned { bounds = it.boundsInRoot() }
         // Mientras está ampliada, su sitio queda vacío: es LA foto la que sale, no una copia
@@ -216,16 +250,9 @@ fun Modifier.zoomable(
         )
         .pointerInput(key) {
             detectTapGestures(
-                onTap = tap?.let { t -> { _ -> t() } },
+                onTap = { _ -> if (tapOpens) open() else tap?.invoke() },
                 onDoubleTap = double?.let { d -> { _ -> d() } },
-                onLongPress = { _ ->
-                    val bmp = img
-                    if (zoom != null && bmp != null) {
-                        haptics.tap()
-                        zoom.openViewer(key, bmp, bounds)
-                        big?.let { load -> scope.launch { load()?.let { zoom.improve(key, it) } } }
-                    }
-                },
+                onLongPress = { _ -> hold?.invoke() ?: open() },
             )
         }
 }
@@ -233,9 +260,13 @@ fun Modifier.zoomable(
 /** Dibuja la foto ampliada por encima de toda la app. Va una sola vez, al final de la pantalla principal. */
 @Composable
 fun PhotoZoomHost(state: PhotoZoomState) {
+    if (state.viewer) {
+        PhotoViewer(state)
+        return
+    }
     val img = state.image ?: return
     val density = LocalDensity.current
-    if (!state.viewer) {
+    run {
         // Pellizco: fondo que se oscurece y la foto siguiendo los dedos
         Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black.copy(alpha = ((state.scale.value - 1f) * 0.6f).coerceIn(0f, 0.72f))) }) {
             Image(
@@ -251,30 +282,45 @@ fun PhotoZoomHost(state: PhotoZoomState) {
                     },
             )
         }
-        return
     }
-    PhotoViewer(state, img)
 }
 
 @Composable
-private fun PhotoViewer(state: PhotoZoomState, img: ImageBitmap) {
+private fun PhotoViewer(state: PhotoZoomState) {
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val haptics = rememberHaptics()
     var area by remember { mutableStateOf(Size.Zero) }
     val drag = remember { mutableFloatStateOf(0f) }   // cuánto se bajó la foto para cerrar
+    val gallery = remember { state.gallery }
+    val paths = remember { gallery?.paths ?: listOfNotNull(state.key) }
+    val images = remember { mutableStateMapOf<String, ImageBitmap>().apply { state.key?.let { k -> state.image?.let { put(k, it) } } } }
+    val pager = rememberPagerState(paths.indexOf(state.key).coerceAtLeast(0)) { paths.size }
     BackHandler { state.close() }
     LightSystemBars()
-    LaunchedEffect(state.key) { drag.floatValue = 0f }
 
-    // Foto entera, centrada
-    val fit = if (area == Size.Zero) 1f else min(area.width / img.width, area.height / img.height)
-    val full by rememberUpdatedState(Size(img.width * fit, img.height * fit))
+    fun photo(path: String): ImageBitmap? = (if (path == state.key) state.image else null) ?: images[path]
+    fun fitted(img: ImageBitmap): Size = min(area.width / img.width, area.height / img.height).let { Size(img.width * it, img.height * it) }
+    fun full(): Size = photo(paths[pager.currentPage])?.let(::fitted) ?: area
     fun limit(o: Offset, s: Float): Offset {
-        val x = ((full.width * s - area.width) / 2).coerceAtLeast(0f)
-        val y = ((full.height * s - area.height) / 2).coerceAtLeast(0f)
+        val f = full()
+        val x = ((f.width * s - area.width) / 2).coerceAtLeast(0f)
+        val y = ((f.height * s - area.height) / 2).coerceAtLeast(0f)
         return Offset(o.x.coerceIn(-x, x), o.y.coerceIn(-y, y))
     }
+    // Al pasar de foto: la de la publicación pasa también (debajo), así al cerrar vuelve a su sitio
+    LaunchedEffect(pager) {
+        snapshotFlow { pager.currentPage }.drop(1).collect { i ->
+            haptics.select()
+            state.key = paths[i]
+            state.image = images[paths[i]]
+            drag.floatValue = 0f
+            state.scale.snapTo(1f)
+            state.offset.snapTo(Offset.Zero)
+            gallery?.onPage(i)
+        }
+    }
+    val still by remember { derivedStateOf { state.scale.value <= 1.02f } }
 
     Box(
         Modifier.fillMaxSize()
@@ -299,16 +345,20 @@ private fun PhotoViewer(state: PhotoZoomState, img: ImageBitmap) {
                     },
                 )
             }
+            // Antes que el paso de fotos: con dos dedos o ampliada, el dedo mueve la foto y no la página
             .pointerInput(Unit) {
                 awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                     var vertical = false
+                    var sideways = false
+                    var pinched = false
                     var total = Offset.Zero
                     while (true) {
-                        val event = awaitPointerEvent()
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
                         if (event.changes.none { it.pressed }) break
                         val many = event.changes.count { it.pressed } >= 2
                         if (many || state.scale.value > 1.02f) {
+                            pinched = true
                             val old = state.scale.value
                             val now = (old * event.calculateZoom()).coerceIn(0.85f, 6f)
                             val c = event.calculateCentroid(useCurrent = true)
@@ -318,11 +368,14 @@ private fun PhotoViewer(state: PhotoZoomState, img: ImageBitmap) {
                                 scope.launch { state.scale.snapTo(now) }
                                 scope.launch { state.offset.snapTo(limit(moved, now)) }
                             }
-                            event.changes.forEach { it.consume() }
-                        } else {
+                            // Solo lo que se movió: un toque quieto debe seguir contando como toque
+                            event.changes.forEach { if (it.positionChanged()) it.consume() }
+                        } else if (!sideways && !pinched) {
                             val d = event.changes.first().positionChange()
                             total += d
-                            if (!vertical && abs(total.y) > viewConfiguration.touchSlop && abs(total.y) > abs(total.x)) vertical = true
+                            if (!vertical && max(abs(total.x), abs(total.y)) > viewConfiguration.touchSlop) {
+                                if (abs(total.y) > abs(total.x)) vertical = true else sideways = true
+                            }
                             if (vertical) {
                                 drag.floatValue = (drag.floatValue + d.y).coerceAtLeast(-40f)
                                 event.changes.forEach { it.consume() }
@@ -339,33 +392,61 @@ private fun PhotoViewer(state: PhotoZoomState, img: ImageBitmap) {
                 }
             },
     ) {
-        if (area != Size.Zero) {
-            Image(
-                img, contentDescription = stringResource(R.string.post_photo), contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    // Va del lugar donde estaba la foto al centro de la pantalla
-                    .graphicsLayer {
-                        val t = state.open.value
-                        val from = state.origin
-                        // Misma escala a lo ancho y a lo alto: la foto nunca se ve aplastada
-                        val start = max(from.width / full.width, from.height / full.height)
-                        val k = start + (1f - start) * t
-                        val cx = from.center.x + (area.width / 2 - from.center.x) * t
-                        val cy = from.center.y + (area.height / 2 - from.center.y) * t
-                        val shrink = 1f - (drag.floatValue / area.height).coerceIn(0f, 0.35f)
-                        scaleX = k * state.scale.value * shrink
-                        scaleY = k * state.scale.value * shrink
-                        translationX = cx - area.width / 2 + state.offset.value.x
-                        translationY = cy - area.height / 2 + state.offset.value.y + drag.floatValue
-                    }
-                    .align(Alignment.Center)
-                    .requiredSize(with(density) { full.width.toDp() }, with(density) { full.height.toDp() }),
+        HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, pageSpacing = 18.dp, userScrollEnabled = still && paths.size > 1) { i ->
+            val path = paths[i]
+            LaunchedEffect(path) {
+                if (gallery != null && images[path] == null) gallery.load(path)?.let {
+                    images[path] = it
+                    if (state.key == path) state.image = it
+                }
+            }
+            Box(Modifier.fillMaxSize()) {
+                val img = photo(path)
+                if (area != Size.Zero && img != null) {
+                    val full = fitted(img)
+                    Image(
+                        img, contentDescription = stringResource(R.string.post_photo), contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            // Va del lugar donde estaba la foto al centro de la pantalla
+                            .graphicsLayer {
+                                val t = state.open.value
+                                if (path != state.key) {
+                                    alpha = t.coerceIn(0f, 1f)
+                                    return@graphicsLayer
+                                }
+                                val from = state.origin
+                                // Misma escala a lo ancho y a lo alto: la foto nunca se ve aplastada
+                                val start = max(from.width / full.width, from.height / full.height)
+                                val k = start + (1f - start) * t
+                                val cx = from.center.x + (area.width / 2 - from.center.x) * t
+                                val cy = from.center.y + (area.height / 2 - from.center.y) * t
+                                val shrink = 1f - (drag.floatValue / area.height).coerceIn(0f, 0.35f)
+                                scaleX = k * state.scale.value * shrink
+                                scaleY = k * state.scale.value * shrink
+                                translationX = cx - area.width / 2 + state.offset.value.x
+                                // Al cerrar, lo que se bajó con el dedo se recoge junto con la foto
+                                translationY = cy - area.height / 2 + state.offset.value.y + drag.floatValue * t.coerceIn(0f, 1f)
+                            }
+                            .align(Alignment.Center)
+                            .requiredSize(with(density) { full.width.toDp() }, with(density) { full.height.toDp() }),
+                    )
+                }
+            }
+        }
+        val chrome = Modifier.graphicsLayer { alpha = state.open.value.coerceIn(0f, 1f) }
+        if (paths.size > 1) {
+            Text(
+                "${pager.currentPage + 1}/${paths.size}", color = Color.White, style = MaterialTheme.typography.labelLarge,
+                modifier = chrome.align(Alignment.TopCenter).statusBarsPadding().padding(top = 20.dp)
+                    .clip(CircleShape).background(Color.White.copy(alpha = 0.16f)).padding(horizontal = 14.dp, vertical = 6.dp),
             )
+            Row(chrome.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 22.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                repeat(paths.size) { i -> Box(Modifier.size(7.dp).clip(CircleShape).background(Color.White.copy(alpha = if (i == pager.currentPage) 1f else 0.4f))) }
+            }
         }
         IconButton(
             onClick = { state.close() },
-            modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp).graphicsLayer { alpha = state.open.value.coerceIn(0f, 1f) }
-                .size(42.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.16f)),
+            modifier = chrome.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp).size(42.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.16f)),
         ) { Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.photo_close), tint = Color.White) }
     }
 }

@@ -1,6 +1,12 @@
 package com.sportpro.app.ui.feed
 
+import com.sportpro.app.ui.components.LocalVideoViewer
+import com.sportpro.app.ui.components.PhotoGallery
 import com.sportpro.app.ui.components.zoomable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -198,13 +204,21 @@ fun PostImage(
     onDoubleTap: (() -> Unit)? = null,
     /** Ruta de la versión grande, si [path] es una miniatura. */
     largePath: String? = null,
+    onLongPress: (() -> Unit)? = null,
+    /** Un toque la abre a pantalla completa (chats). */
+    tapOpens: Boolean = false,
+    /** Las demás fotos, para pasar de una a otra a pantalla completa. */
+    gallery: PhotoGallery? = null,
+    /** De dónde sale el enlace; por defecto, el bucket de publicaciones. */
+    url: (suspend (String) -> String?)? = null,
 ) {
     val feed = LocalAppContainer.current.feed
-    val image by produceState(PostImages.peek(path), path) { value = PostImages.load(path) { feed.mediaUrl(it) } }
+    val link: suspend (String) -> String? = { p -> if (url != null) url(p) else feed.mediaUrl(p) }
+    val image by produceState(PostImages.peek(path), path) { value = PostImages.load(path, link) }
     val img = image
     val zoom = if (zoomKey == null) Modifier else Modifier.zoomable(
-        zoomKey, image, pinch = largePath == null, onTap = onTap, onDoubleTap = onDoubleTap,
-        large = largePath?.let { big -> suspend { PostImages.load(big) { feed.mediaUrl(it) } } },
+        zoomKey, image, pinch = largePath == null, onTap = onTap, onDoubleTap = onDoubleTap, onLongPress = onLongPress, tapOpens = tapOpens, gallery = gallery,
+        large = largePath?.let { big -> suspend { PostImages.load(big, link) } },
     )
     Box(modifier.background(background).then(zoom)) {
         if (img != null) Image(img, contentDescription = description, contentScale = contentScale, modifier = Modifier.fillMaxSize())
@@ -238,12 +252,16 @@ fun PostMediaBlock(media: List<PostMedia>, playing: Boolean, onDoubleTap: () -> 
             PostVideo(first, playing, onDoubleTap = like, controls = controls, modifier = Modifier.fillMaxWidth().aspectRatio(first.ratio))
         } else {
             val pager = rememberPagerState { media.size }
+            val feed = LocalAppContainer.current.feed
+            val gallery = remember(media) {
+                PhotoGallery(media.map { it.path }, load = { PostImages.load(it) { p -> feed.mediaUrl(p) } }, onPage = { i -> scope.launch { pager.scrollToPage(i) } })
+            }
             HorizontalPager(pager, Modifier.fillMaxWidth().aspectRatio(first.ratio), beyondViewportPageCount = 1) { i ->
-                // Doble toque = me gusta; dos dedos o mantener presionada = ampliar
+                // Un toque = pantalla completa; doble toque = me gusta; dos dedos = ampliar en su sitio
                 PostImage(
                     media[i].path, Modifier.fillMaxSize(),
                     description = stringResource(R.string.post_photo),
-                    zoomKey = media[i].path, onDoubleTap = like,
+                    zoomKey = media[i].path, onDoubleTap = like, tapOpens = true, gallery = gallery,
                 )
             }
             if (media.size > 1) {
@@ -274,20 +292,30 @@ fun PostMediaBlock(media: List<PostMedia>, playing: Boolean, onDoubleTap: () -> 
 
 /**
  * Video de una publicación. Solo el que está en pantalla tiene reproductor (los demás muestran su
- * portada): así no se gastan datos ni memoria. Un toque pausa; el parlante activa el sonido.
+ * portada): así no se gastan datos ni memoria. Un toque lo abre a pantalla completa (con
+ * sonido y en el mismo segundo), mantenerlo presionado lo pausa y el parlante activa el sonido.
  */
 @OptIn(UnstableApi::class)
 @Composable
 private fun PostVideo(media: PostMedia, playing: Boolean, onDoubleTap: () -> Unit, controls: Boolean, modifier: Modifier) {
     val context = LocalContext.current
     val feed = LocalAppContainer.current.feed
-    var paused by remember(media.path) { mutableStateOf(false) }
+    val haptics = rememberHaptics()
+    val viewer = LocalVideoViewer.current
+    val viewerKey = remember(media.path) { media.path + "#" + System.nanoTime() }
+    val expanded = viewer != null && viewer.isShowing(viewerKey)
+    val active = playing || expanded
+    var bounds by remember { mutableStateOf(Rect.Zero) }
+    var held by remember(media.path) { mutableStateOf(false) }
+    val paused = held || (expanded && viewer.paused)
+    val silent = if (expanded) viewer.muted else videosMuted
+    val texture = remember { arrayOfNulls<TextureView>(1) }
     var started by remember(media.path) { mutableStateOf(false) }
     val progress = remember(media.path) { mutableFloatStateOf(0f) }
     var videoRatio by remember(media.path) { mutableFloatStateOf(media.ratio) }
     val doubleTap by rememberUpdatedState(onDoubleTap)
 
-    val player = if (!playing) null else remember(media.path) {
+    val player = if (!active) null else remember(media.path) {
         newPostPlayer(context).apply { repeatMode = Player.REPEAT_MODE_ONE }
     }
     if (player != null) {
@@ -301,6 +329,7 @@ private fun PostVideo(media: PostMedia, playing: Boolean, onDoubleTap: () -> Uni
             player.addListener(listener)
             onDispose {
                 player.removeListener(listener)
+                viewer?.dismiss(viewerKey)
                 player.release()
                 started = false
             }
@@ -312,7 +341,8 @@ private fun PostVideo(media: PostMedia, playing: Boolean, onDoubleTap: () -> Uni
             player.prepare()
         }
         LaunchedEffect(player, paused) { player.playWhenReady = !paused }
-        LaunchedEffect(player, videosMuted) { player.volume = if (videosMuted) 0f else 1f }
+        LaunchedEffect(player, silent) { player.volume = if (silent) 0f else 1f }
+        if (expanded) SideEffect { viewer.attach(viewerKey, player, videoRatio) }
         LaunchedEffect(player) {
             while (true) {
                 val total = player.duration
@@ -325,22 +355,39 @@ private fun PostVideo(media: PostMedia, playing: Boolean, onDoubleTap: () -> Uni
     }
 
     Box(
-        modifier.background(Color.Black).pointerInput(media.path) {
-            detectTapGestures(onDoubleTap = { doubleTap() }, onTap = { paused = !paused })
-        },
+        modifier.onGloballyPositioned { bounds = it.boundsInRoot() }
+            // A pantalla completa su sitio queda vacío: es EL video el que sale, no una copia
+            .graphicsLayer { alpha = if (expanded) 0f else 1f }
+            .background(Color.Black)
+            .pointerInput(viewerKey) {
+                detectTapGestures(
+                    onDoubleTap = { doubleTap() },
+                    onLongPress = { haptics.select(); held = true },
+                    onPress = { tryAwaitRelease(); held = false },
+                    onTap = {
+                        haptics.tap()
+                        // El último cuadro (o la portada) cubre el instante del cambio
+                        val frame = if (started) texture[0]?.bitmap?.asImageBitmap() else media.thumb?.let(PostImages::peek)
+                        viewer?.show(viewerKey, bounds, videoRatio, frame)
+                    },
+                )
+            },
         contentAlignment = Alignment.Center,
     ) {
         if (player != null) {
             AndroidView(
                 factory = { TextureView(it) },
                 modifier = Modifier.aspectRatio(videoRatio, matchHeightConstraintsFirst = videoRatio < media.ratio),
-                update = { player.setVideoTextureView(it) },
-                onRelease = { player.clearVideoTextureView(it) },
+                update = {
+                    texture[0] = it
+                    if (!expanded) player.setVideoTextureView(it)
+                },
+                onRelease = { player.clearVideoTextureView(it); texture[0] = null },
             )
         }
         // La portada queda hasta que sale el primer cuadro: no hay parpadeo negro
         if (!started) media.thumb?.let { PostImage(it, Modifier.fillMaxSize(), ContentScale.Fit, background = Color.Black) }
-        if (paused || player == null) {
+        if (player == null) {
             Icon(
                 Icons.Filled.PlayArrow, contentDescription = stringResource(R.string.post_video_play), tint = Color.White,
                 modifier = Modifier.size(58.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)).padding(10.dp),

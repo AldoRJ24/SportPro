@@ -14,6 +14,8 @@ sealed interface NotificationTarget {
     data object Feed : NotificationTarget
     /** Una publicación concreta (la comentada). */
     data class Post(val postId: String) : NotificationTarget
+    /** Chat con una persona. */
+    data class Chat(val chatId: String) : NotificationTarget
     /** Perfil de quien me empezó a seguir. */
     data class User(val userId: String) : NotificationTarget
     /** Perfil: ahí se responden las solicitudes de equipo y de vínculo, y se ve el equipo nuevo. */
@@ -53,6 +55,8 @@ fun notificationTarget(kind: String, data: (String) -> String?): NotificationTar
     // En los avisos antiguos (resúmenes) el id de la publicación venía como match_id
     kind.startsWith("post_comment") || kind == "post_like" || kind == "comment_like" || kind == "mention" ->
         (data("post_id") ?: data("match_id"))?.let { NotificationTarget.Post(it) } ?: NotificationTarget.Feed
+
+    kind == "chat_message" -> data("conversation_id")?.let { NotificationTarget.Chat(it) }
 
     kind == "profile_follow" -> (data("user_id") ?: data("actor_id"))?.let { NotificationTarget.User(it) }
 

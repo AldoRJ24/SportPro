@@ -113,6 +113,8 @@ class PostActions(
     val onMention: (String) -> Unit,
     val onTag: (String) -> Unit,
     val onBlock: (FeedPost) -> Unit,
+    /** null = esta cuenta no usa mensajes. */
+    val onShare: ((FeedPost) -> Unit)? = null,
 )
 
 /** Acciones conectadas a [vm]; solo cambia a dónde se navega. */
@@ -122,15 +124,21 @@ fun rememberPostActions(
     onOpenMatch: (String) -> Unit,
     onOpenProfile: (String, String) -> Unit,
     onOpenTag: (String) -> Unit,
-): PostActions =
-    remember(vm) {
+): PostActions {
+    val share = LocalSharePost.current
+    return remember(vm, share) {
         PostActions(
             onLike = vm::toggleLike, onComments = vm::openComments, onSave = vm::toggleSave, onEdit = vm::editPost,
             onDelete = vm::deletePost, onReport = vm::reportPost, onCommentsEnabled = vm::setCommentsEnabled,
             onOpenMatch = onOpenMatch, onOpenProfile = onOpenProfile,
             onMention = { name -> vm.openMention(name) { onOpenProfile("user", it) } }, onTag = onOpenTag, onBlock = vm::block,
+            onShare = share?.let { s -> { post -> s(post.id) } },
         )
     }
+}
+
+/** Abre la hoja «Enviar a…» con una publicación. null si la cuenta no usa mensajes (la entrega MainShell). */
+val LocalSharePost = androidx.compose.runtime.staticCompositionLocalOf<((String) -> Unit)?> { null }
 
 /**
  * Publicación (estilo Instagram): quién publica (tocarlo abre su perfil), fotos, video o marcador del
@@ -170,6 +178,11 @@ fun PostCard(
                 }
                 IconButton(onClick = { haptics.select(); actions.onComments(post) }) {
                     Icon(painterResource(R.drawable.ic_comment), contentDescription = stringResource(R.string.post_card_comentarios), modifier = Modifier.size(23.dp))
+                }
+                actions.onShare?.let { share ->
+                    IconButton(onClick = { haptics.select(); share(post) }) {
+                        Icon(painterResource(R.drawable.ic_send), contentDescription = stringResource(R.string.chat_share_title), modifier = Modifier.size(22.dp))
+                    }
                 }
                 Spacer(Modifier.weight(1f))
                 IconButton(onClick = { haptics.toggle(!post.saved); actions.onSave(post) }) {

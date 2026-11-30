@@ -95,6 +95,8 @@ private fun AuthNav(container: AppContainer) {
         exitTransition = { ScreenMotion.pushExit },
         popEnterTransition = { ScreenMotion.popEnter },
         popExitTransition = { ScreenMotion.popExit },
+        predictivePopEnterTransition = { edge -> ScreenMotion.gestureEnter(edge) },
+        predictivePopExitTransition = { edge -> ScreenMotion.gestureExit(edge) },
     ) {
         composable<LoginRoute> { LoginScreen(vm, onRegister = { nav.navigate(RegisterRoute) }) }
         composable<RegisterRoute> { RegisterScreen(vm, onBackToLogin = { nav.popBackStack() }) }

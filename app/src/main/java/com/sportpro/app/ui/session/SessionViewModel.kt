@@ -92,6 +92,8 @@ class SessionViewModel(private val container: AppContainer) : ViewModel() {
     /** Fotos y enlaces privados de las publicaciones: no quedan para la siguiente cuenta de este celular. */
     private fun forgetMedia() {
         container.feed.forgetUrls()
+        container.chat.urls.clear()
+        container.outbox.clear()
         PostImages.clear()
     }
 }

@@ -57,7 +57,7 @@ class PreparedMedia(
 /** true si lo elegido es un video. */
 fun isVideo(context: Context, uri: Uri): Boolean = context.contentResolver.getType(uri)?.startsWith("video/") == true
 
-private fun workDir(context: Context) = File(context.cacheDir, "post-upload").apply { mkdirs() }
+private fun workDir(context: Context, folder: String) = File(context.cacheDir, folder).apply { mkdirs() }
 
 /** Borra los archivos temporales de la publicación. */
 fun clearUploadDir(context: Context) {
@@ -68,15 +68,15 @@ fun clearUploadDir(context: Context) {
  * Foto: se reduce a 1440 px y se vuelve a comprimir en JPEG. Al volver a crearla se pierden los datos
  * ocultos del original (ubicación GPS, modelo del celular…), que no deben publicarse.
  */
-suspend fun preparePhoto(context: Context, uri: Uri, name: String): PreparedMedia = withContext(Dispatchers.IO) {
+suspend fun preparePhoto(context: Context, uri: Uri, name: String, folder: String = "post-upload"): PreparedMedia = withContext(Dispatchers.IO) {
     val bitmap = try {
         decodeScaled(context, uri, 1440)
     } catch (e: Exception) {
         throw AppMessageException(AppText.get(R.string.post_media_unreadable))
     }
-    val file = File(workDir(context), "$name.jpg")
+    val file = File(workDir(context, folder), "$name.jpg")
     file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 84, it) }
-    val thumb = File(workDir(context), "$name-thumb.jpg")
+    val thumb = File(workDir(context, folder), "$name-thumb.jpg")
     writeThumb(bitmap, thumb)
     PreparedMedia(file, thumb, video = false, width = bitmap.width, height = bitmap.height)
 }
@@ -129,7 +129,7 @@ private fun sizeOf(context: Context, uri: Uri): Long =
  * que entre en [MAX_MEDIA_BYTES]. Si ni a 360p entra, se avisa enseguida (sin comprimir en vano).
  * Siempre se vuelve a empaquetar como MP4 (H.264 + AAC) y sin ubicación GPS.
  */
-suspend fun prepareVideo(context: Context, uri: Uri, name: String, onProgress: (Float) -> Unit): PreparedMedia {
+suspend fun prepareVideo(context: Context, uri: Uri, name: String, folder: String = "post-upload", onProgress: (Float) -> Unit): PreparedMedia {
     val (info, size) = withContext(Dispatchers.IO) {
         try {
             readInfo { it.setDataSource(context, uri) } to sizeOf(context, uri)
@@ -139,7 +139,7 @@ suspend fun prepareVideo(context: Context, uri: Uri, name: String, onProgress: (
     }
     if (info.durationMs <= 0 || info.shortSide <= 0) throw AppMessageException(AppText.get(R.string.post_media_unreadable))
     val steps = planVideo(size, info.durationMs, info.shortSide)
-    val out = File(withContext(Dispatchers.IO) { workDir(context) }, "$name.mp4")
+    val out = File(withContext(Dispatchers.IO) { workDir(context, folder) }, "$name.mp4")
     var failure: Exception? = null
     for (step in steps) {
         try {
@@ -148,7 +148,7 @@ suspend fun prepareVideo(context: Context, uri: Uri, name: String, onProgress: (
             if (out.length() in 1..MAX_MEDIA_BYTES) {
                 return withContext(Dispatchers.IO) {
                     val result = readInfo { it.setDataSource(out.path) }
-                    val thumb = File(workDir(context), "$name-thumb.jpg")
+                    val thumb = File(workDir(context, folder), "$name-thumb.jpg")
                     val frame = MediaMetadataRetriever().run {
                         try {
                             setDataSource(out.path)

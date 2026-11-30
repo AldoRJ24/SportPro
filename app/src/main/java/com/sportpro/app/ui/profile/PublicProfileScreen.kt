@@ -92,6 +92,8 @@ data class PublicProfileUi(
     val loading: Boolean = true,
     val error: String? = null,
     val profile: PublicProfile? = null,
+    /** 0 = no puedo escribirle · 1 = como solicitud · 2 = directo. */
+    val canMessage: Int = 0,
     val busy: Boolean = false,
     val message: String? = null,
 )
@@ -105,6 +107,7 @@ class PublicProfileViewModel(private val container: AppContainer, private val ki
             try {
                 val p = container.profiles.profile(kind, id)
                 _ui.update { it.copy(loading = false, error = null, profile = p) }
+                if (kind == "user" && !p.isMe) runCatching { container.chat.canMessage(id) }.onSuccess { can -> _ui.update { it.copy(canMessage = can) } }
             } catch (e: Exception) {
                 _ui.update { it.copy(loading = false, error = e.friendlyMessage()) }
             }
@@ -138,6 +141,16 @@ class PublicProfileViewModel(private val container: AppContainer, private val ki
         }
     }
 
+    fun openChat(onReady: (String) -> Unit) {
+        viewModelScope.launch {
+            try {
+                onReady(container.chat.open(id))
+            } catch (e: Exception) {
+                _ui.update { it.copy(message = e.friendlyMessage()) }
+            }
+        }
+    }
+
     /** Bloquear o desbloquear, y volver a pedir el perfil tal como queda. */
     fun toggleBlock() {
         viewModelScope.launch {
@@ -167,6 +180,7 @@ fun PublicProfileScreen(
     onOpenPlayer: (String) -> Unit,
     onOpenMatch: (String) -> Unit,
     onOpenPost: (String) -> Unit,
+    onOpenChat: (String) -> Unit,
 ) {
     val container = LocalAppContainer.current
     val vm: PublicProfileViewModel = viewModel(key = "public-$kind-$id") { PublicProfileViewModel(container, kind, id) }
@@ -204,7 +218,12 @@ fun PublicProfileScreen(
             p == null && ui.loading -> LoadingBox(Modifier.padding(pad), SkeletonKind.PROFILE)
             p == null -> ErrorBox(ui.error.orEmpty(), onRetry = vm::load, modifier = Modifier.padding(pad))
             else -> LazyColumn(contentPadding = PaddingValues(top = pad.calculateTopPadding(), bottom = pad.calculateBottomPadding() + 32.dp)) {
-                item { ProfileHeader(p, onFollow = vm::toggleFollow, onEditBio = { editing = true }, onOpenPlayer = onOpenPlayer, onOpenMatch = onOpenMatch) }
+                item {
+                    ProfileHeader(
+                        p, onFollow = vm::toggleFollow, onEditBio = { editing = true }, onOpenPlayer = onOpenPlayer, onOpenMatch = onOpenMatch,
+                        onMessage = if (ui.canMessage > 0 && !p.iBlocked) ({ vm.openChat(onOpenChat) }) else null,
+                    )
+                }
                 if (p.roles.isNotEmpty()) {
                     item { ProfileSection(stringResource(if (p.roles.size == 1) R.string.profile_club else R.string.profile_clubs)) }
                     item { ClubRows(p.roles, onOpenProfile) }
@@ -245,6 +264,7 @@ private fun ProfileHeader(
     onEditBio: () -> Unit,
     onOpenPlayer: (String) -> Unit,
     onOpenMatch: (String) -> Unit,
+    onMessage: (() -> Unit)? = null,
 ) {
     val live = p.liveMatchId
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
@@ -290,13 +310,16 @@ private fun ProfileHeader(
                 Text(stringResource(R.string.profile_live_open), style = MaterialTheme.typography.labelLarge)
             }
         }
-        if (p.canFollow || p.playerId != null || p.canEdit) {
+        if (p.canFollow || p.playerId != null || p.canEdit || onMessage != null) {
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (p.canFollow) {
                     val m = Modifier.weight(1f).height(44.dp)
                     if (p.iFollow) FilledTonalButton(onClick = onFollow, modifier = m) { Text(stringResource(R.string.pp_following_button)) }
                     else Button(onClick = onFollow, modifier = m) { Text(stringResource(R.string.pp_follow)) }
+                }
+                if (onMessage != null) {
+                    FilledTonalButton(onClick = onMessage, modifier = Modifier.weight(1f).height(44.dp)) { Text(stringResource(R.string.chat_message_button)) }
                 }
                 if (p.canEdit) {
                     FilledTonalButton(onClick = onEditBio, modifier = Modifier.weight(1f).height(44.dp)) { Text(stringResource(R.string.bio_edit)) }

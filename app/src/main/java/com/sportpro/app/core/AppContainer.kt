@@ -1,5 +1,7 @@
 package com.sportpro.app.core
 
+import com.sportpro.app.core.data.repo.ChatRepository
+import com.sportpro.app.core.chat.ChatOutbox
 import com.sportpro.app.SportProApp
 import android.content.Context
 import com.sportpro.app.SupabaseProvider
@@ -47,5 +49,8 @@ class AppContainer(context: Context) {
     val calendar: CalendarRepository = CalendarRepository(client)
     val players: PlayerRepository = PlayerRepository(client)
     val profiles: ProfileRepository = ProfileRepository(client)
+    val chat: ChatRepository = ChatRepository(client)
+    /** Mensajes que se están enviando (siguen aunque se salga del chat). */
+    val outbox: ChatOutbox = ChatOutbox(this)
     val queue: PendingEventQueue = PendingEventQueue(context.applicationContext, matches, appScope)
 }

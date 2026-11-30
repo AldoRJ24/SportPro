@@ -1,5 +1,6 @@
 package com.sportpro.app.ui.home
 
+import androidx.compose.ui.res.painterResource
 import com.sportpro.app.ui.feed.StoryQueue
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
@@ -116,6 +117,9 @@ fun HomeScreen(
     onCreateStory: () -> Unit,
     onOpenStory: (String, String) -> Unit,
     onOpenTag: (String) -> Unit,
+    /** null = esta cuenta no usa mensajes. */
+    onMessages: (() -> Unit)?,
+    unreadChats: Int,
     onBell: () -> Unit,
 ) {
     val container = LocalAppContainer.current
@@ -243,7 +247,7 @@ fun HomeScreen(
 
         HomeBar(
             bar = bar, haze = haze, top = top, canPublish = canPublish, following = following,
-            onFollowing = { following = it }, onCreatePost = onCreatePost, onCreateStory = onCreateStory, onBell = onBell,
+            onFollowing = { following = it }, onCreatePost = onCreatePost, onCreateStory = onCreateStory, onMessages = onMessages, unreadChats = unreadChats, onBell = onBell,
         )
         SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).padding(bottom = bottom))
     }
@@ -261,6 +265,8 @@ private fun HomeBar(
     onFollowing: (Boolean) -> Unit,
     onCreatePost: () -> Unit,
     onCreateStory: () -> Unit,
+    onMessages: (() -> Unit)?,
+    unreadChats: Int,
     onBell: () -> Unit,
 ) {
     val glass = glassStyle()
@@ -308,13 +314,22 @@ private fun HomeBar(
                     )
                 }
             }
-            IconButton(onClick = onBell, modifier = Modifier.align(Alignment.CenterEnd).padding(end = 4.dp)) {
-                BadgedBox(badge = { if (unread > 0) Badge { Text(if (unread > 9) "9+" else unread.toString()) } }) {
-                    Icon(
-                        Icons.Outlined.Notifications,
-                        contentDescription = stringResource(R.string.tab_actions_notificaciones_y_avisos_x_sin, unread),
-                        modifier = Modifier.size(27.dp),
-                    )
+            Row(Modifier.align(Alignment.CenterEnd).padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBell) {
+                    BadgedBox(badge = { if (unread > 0) Badge { Text(if (unread > 9) "9+" else unread.toString()) } }) {
+                        Icon(
+                            Icons.Outlined.Notifications,
+                            contentDescription = stringResource(R.string.tab_actions_notificaciones_y_avisos_x_sin, unread),
+                            modifier = Modifier.size(27.dp),
+                        )
+                    }
+                }
+                if (onMessages != null) {
+                    IconButton(onClick = { haptics.select(); onMessages() }) {
+                        BadgedBox(badge = { if (unreadChats > 0) Badge { Text(if (unreadChats > 9) "9+" else unreadChats.toString()) } }) {
+                            Icon(painterResource(R.drawable.ic_send), contentDescription = stringResource(R.string.chat_title), modifier = Modifier.size(26.dp))
+                        }
+                    }
                 }
             }
         }

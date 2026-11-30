@@ -143,7 +143,8 @@ fun NotificationsScreen(
             item(key = "filters") {
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(selected = filter == null, onClick = { filter = null }, label = { Text(stringResource(R.string.notif_filter_all)) })
-                    NotificationFamily.entries.forEach { f ->
+                    // Los mensajes tienen su propia bandeja
+                    NotificationFamily.entries.filter { it != NotificationFamily.MESSAGES }.forEach { f ->
                         val unread = ui.notifications.count { it.isUnread && notificationFamily(it.kind) == f }
                         FilterChip(
                             selected = filter == f, onClick = { filter = f },
@@ -213,6 +214,7 @@ fun NotificationsScreen(
 }
 
 private fun familyLabel(f: NotificationFamily) = when (f) {
+    NotificationFamily.MESSAGES -> R.string.chat_title
     NotificationFamily.SOCIAL -> R.string.push_channel_social
     NotificationFamily.MATCHES -> R.string.push_channel_matches
     NotificationFamily.CLUB -> R.string.push_channel_club

@@ -93,6 +93,10 @@ class AccountRepository(private val client: SupabaseClient) {
     suspend fun notifications(limit: Int = 80): List<NotificationRow> =
         client.postgrest.rpc("my_notifications", buildJsonObject { put("p_limit", limit) }).decodeRows()
 
+    /** Un aviso por su id (los de chat no salen en la lista de la campana). */
+    suspend fun notification(id: String): NotificationRow? =
+        client.postgrest.rpc("my_notifications", buildJsonObject { put("p_id", id) }).decodeRows<NotificationRow>().firstOrNull()
+
     /** Este celular recibe las push de mi cuenta. */
     suspend fun registerPush(token: String) {
         client.postgrest.rpc("register_push_token", buildJsonObject { put("p_token", token) })

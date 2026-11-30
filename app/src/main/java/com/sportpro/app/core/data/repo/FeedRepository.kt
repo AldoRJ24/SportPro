@@ -2,7 +2,6 @@ package com.sportpro.app.core.data.repo
 
 import com.sportpro.app.core.data.StoryViewer
 import com.sportpro.app.core.data.Story
-import com.sportpro.app.BuildConfig
 import com.sportpro.app.core.data.CommentResult
 import com.sportpro.app.core.data.CommentStatus
 import com.sportpro.app.core.data.FeedPost
@@ -41,8 +40,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.io.File
 import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
-import kotlin.time.Duration.Companion.hours
 
 /**
  * PUBLICACIONES DE INICIO (migraciones 006 y 031): resúmenes de partido aprobados y publicaciones
@@ -186,32 +183,15 @@ class FeedRepository(private val client: SupabaseClient) {
 
     // ---------- Archivos privados: enlaces temporales ----------
 
-    private class Signed(val url: String, val until: Long)
-    private val signed = ConcurrentHashMap<String, Signed>()
+    private val urls = SignedUrls(client, BUCKET)
 
     /** Enlace temporal (1 hora) de un archivo. null si no puedo verlo. */
-    suspend fun mediaUrl(path: String): String? {
-        fresh(path)?.let { return it }
-        runCatching { signUrls(listOf(path)) }
-        return fresh(path)
-    }
+    suspend fun mediaUrl(path: String): String? = urls.url(path)
 
-    private fun fresh(path: String): String? = signed[path]?.takeIf { it.until > System.currentTimeMillis() }?.url
-
-    private suspend fun signUrls(paths: List<String>) {
-        val missing = paths.distinct().filter { fresh(it) == null }
-        if (missing.isEmpty()) return
-        val until = System.currentTimeMillis() + 50 * 60_000L   // se renueva 10 minutos antes de vencer
-        client.storage.from(BUCKET).createSignedUrls(1.hours, missing).forEach { s ->
-            if (s.signedURL.isNotBlank()) {
-                val url = if (s.signedURL.startsWith("http")) s.signedURL else "${BuildConfig.SUPABASE_URL}/storage/v1/${s.signedURL.trimStart('/')}"
-                signed[s.path] = Signed(url, until)
-            }
-        }
-    }
+    private suspend fun signUrls(paths: List<String>) = urls.sign(paths)
 
     /** Al cambiar de cuenta no quedan enlaces de la anterior. */
-    fun forgetUrls() = signed.clear()
+    fun forgetUrls() = urls.clear()
 
     // ---------- Me gusta y comentarios ----------
 

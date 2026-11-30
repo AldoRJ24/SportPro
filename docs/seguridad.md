@@ -146,6 +146,23 @@ El árbitro registra el partido desde una página web sin crear cuenta. Es la de
 
 **Aviso:** las dos funciones `send-push` y `voice-live-token` tienen «Verify JWT» desactivado a propósito; cada una valida por su cuenta.
 
+### Mensajes directos (migración 036)
+
+| Medida | Detalle |
+|---|---|
+| Quién escribe | Adultos con rol de administrador, entrenador o apoderado. Jugadores y anónimos, no |
+| Entre clubes | Solicitud: un texto, sin archivos, hasta que se acepte. Dos apoderados de clubes distintos no pueden |
+| Quién lee | Solo las dos personas (RLS con `is_chat_member`). Desde la app, el superadmin tampoco |
+| Escritura | Las tablas no se escriben desde la app: solo por funciones. Máximo 30 mensajes por minuto |
+| Archivos | Bucket privado `chat-media`, 20 MB, JPEG, MP4 y audio MP4. Los abren las dos personas con enlaces temporales |
+| Ubicación | Fotos y videos pasan por la misma limpieza de GPS que las publicaciones |
+| Publicación compartida | Quien la recibe solo la ve si `can_view_post` se lo permite |
+| Anular envío | El contenido sale del chat y queda en `message_trash`, que nadie lee desde la app |
+| Reportes | Copia del texto reportado, auditoría y aviso al superadmin sin el contenido |
+| Push | Google recibe solo el id. Con el celular bloqueado se muestra un texto genérico |
+
+**Límites conocidos:** sin cifrado de extremo a extremo, y los reportes se revisan desde el panel de Supabase.
+
 ### Actualizaciones de la app
 
 | Medida | Detalle |
