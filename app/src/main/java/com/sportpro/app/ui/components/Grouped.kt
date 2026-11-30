@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.sportpro.app.ui.theme.rememberHaptics
 import com.sportpro.app.ui.theme.LocalIsDark
 import com.sportpro.app.ui.theme.pressScale
 
@@ -74,11 +75,15 @@ fun GroupedRow(
     destructive: Boolean = false,
 ) {
     val interaction = remember { MutableInteractionSource() }
+    val haptics = rememberHaptics()
     Column {
         Row(
             Modifier
                 .fillMaxWidth()
-                .clickable(interactionSource = interaction, indication = androidx.compose.material3.ripple(), role = Role.Button, onClick = onClick)
+                .clickable(interactionSource = interaction, indication = androidx.compose.material3.ripple(), role = Role.Button) {
+                    haptics.select()
+                    onClick()
+                }
                 .padding(horizontal = 14.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -123,6 +128,7 @@ fun SegmentedControl(
     val dark = LocalIsDark.current
     val track = if (dark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.06f)
     val thumb = if (dark) Color(0xFF636366) else Color.White
+    val haptics = rememberHaptics()
     BoxWithConstraints(
         modifier
             .fillMaxWidth()
@@ -154,7 +160,10 @@ fun SegmentedControl(
                     Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .clickable(interactionSource = interaction, indication = null, role = Role.RadioButton) { onSelect(i) }
+                        .clickable(interactionSource = interaction, indication = null, role = Role.RadioButton) {
+                            if (i != selected) haptics.select()
+                            onSelect(i)
+                        }
                         .pressScale(interaction, pressed = 0.94f),
                     contentAlignment = Alignment.Center,
                 ) {

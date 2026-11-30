@@ -1,5 +1,8 @@
 package com.sportpro.app.ui.profile
 
+import com.sportpro.app.ui.update.CheckUpdatesSheet
+import com.sportpro.app.BuildConfig
+import androidx.compose.material.icons.rounded.Refresh
 import com.sportpro.app.core.AppText
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -13,7 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
+import com.sportpro.app.ui.components.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
@@ -55,6 +58,7 @@ import com.sportpro.app.ui.navigation.LocalAppContainer
 import com.sportpro.app.ui.session.SessionViewModel
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DateRange
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material3.ButtonDefaults
 import com.sportpro.app.ui.components.GroupedRow
@@ -148,6 +152,7 @@ fun ProfileMenuScreen(
     onTeamDocs: (String, String) -> Unit = { _, _ -> },
     onCalendar: () -> Unit = {},
     onNotificationSettings: () -> Unit = {},
+    onBlocked: () -> Unit = {},
     onPlans: (academyId: String, name: String) -> Unit = { _, _ -> },
 ) {
     val container = LocalAppContainer.current
@@ -175,6 +180,8 @@ fun ProfileMenuScreen(
 
     var page by rememberSaveable { mutableStateOf(MenuPage.MAIN) }
     var askDelete by rememberSaveable { mutableStateOf(false) }
+    var checkUpdates by rememberSaveable { mutableStateOf(false) }
+    if (checkUpdates) CheckUpdatesSheet(onDismiss = { checkUpdates = false })
     var deleteError by remember { mutableStateOf<String?>(null) }
     BackHandler(enabled = page != MenuPage.MAIN) { page = MenuPage.MAIN }
     LaunchedEffect(deleteError) { deleteError?.let { snack.showSnackbar(it); deleteError = null } }
@@ -228,6 +235,8 @@ fun ProfileMenuScreen(
                         onPlayerDocs = onPlayerDocs,
                         onCalendar = onCalendar,
                         onNotificationSettings = onNotificationSettings,
+                        onBlocked = onBlocked,
+                        onUpdates = { checkUpdates = true },
                         onSignOut = { session.signOut() },
                         onDelete = { askDelete = true },
                     )
@@ -348,6 +357,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.mainSections(
     onPlayerDocs: (String, String) -> Unit,
     onCalendar: () -> Unit,
     onNotificationSettings: () -> Unit,
+    onBlocked: () -> Unit,
+    onUpdates: () -> Unit,
     onSignOut: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -410,6 +421,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.mainSections(
                 )
                 GroupedRow(
                     Icons.AutoMirrored.Rounded.List, TintAdmin, stringResource(R.string.profile_equipos_y_entrenadores), { onAcademyTeams(m.academyId, academyName) },
+                    subtitle = stringResource(R.string.profile_equipos_sub),
                     divider = false,
                 )
             }
@@ -479,6 +491,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.mainSections(
         GroupedSection {
             GroupedRow(Icons.Rounded.DateRange, MaterialTheme.colorScheme.primary, stringResource(R.string.calendar_calendario), onCalendar, subtitle = stringResource(R.string.settings_calendar_sub))
             GroupedRow(Icons.Rounded.Notifications, LiveRed, stringResource(R.string.notif_title), onNotificationSettings, subtitle = stringResource(R.string.settings_notifications_sub))
+            GroupedRow(Icons.Rounded.Lock, TintGray, stringResource(R.string.blocks_title), onBlocked)
+            GroupedRow(Icons.Rounded.Refresh, MaterialTheme.colorScheme.primary, stringResource(R.string.update_menu), onUpdates, trailing = BuildConfig.VERSION_NAME)
             val mode by ThemeSettings.mode.collectAsStateWithLifecycle()
             GroupedRow(
                 Icons.Rounded.Settings, TintGray, stringResource(R.string.settings_appearance), { onPage(MenuPage.APPEARANCE) },

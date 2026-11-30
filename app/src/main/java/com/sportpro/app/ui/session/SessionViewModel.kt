@@ -1,10 +1,12 @@
 package com.sportpro.app.ui.session
 
+import com.sportpro.app.core.push.Push
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sportpro.app.core.AppContainer
 import com.sportpro.app.core.data.UserContext
 import com.sportpro.app.core.data.friendlyMessage
+import com.sportpro.app.ui.feed.PostImages
 import io.github.jan.supabase.auth.status.SessionStatus
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -73,11 +75,23 @@ class SessionViewModel(private val container: AppContainer) : ViewModel() {
     fun deleteAccount(onError: (String) -> Unit) {
         viewModelScope.launch {
             runCatching { container.account.deleteMyAccount() }
+                .onSuccess { forgetMedia() }
                 .onFailure { onError(it.friendlyMessage()) }
         }
     }
 
     fun signOut() {
-        viewModelScope.launch { runCatching { container.auth.signOut() } }
+        forgetMedia()
+        viewModelScope.launch {
+            // Primero, con la sesión todavía abierta: este celular deja de recibir las push de la cuenta
+            runCatching { Push.unregister(container.app) }
+            runCatching { container.auth.signOut() }
+        }
+    }
+
+    /** Fotos y enlaces privados de las publicaciones: no quedan para la siguiente cuenta de este celular. */
+    private fun forgetMedia() {
+        container.feed.forgetUrls()
+        PostImages.clear()
     }
 }

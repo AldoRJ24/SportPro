@@ -1,5 +1,6 @@
 package com.sportpro.app.ui.admin
 import androidx.compose.ui.res.stringResource
+import com.sportpro.app.ui.components.SkeletonText
 import com.sportpro.app.R
 
 import androidx.compose.foundation.layout.Arrangement
@@ -47,7 +48,7 @@ fun RedeemInviteDialog(code: String, onDismiss: () -> Unit, onRedeemed: () -> Un
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 when {
-                    c == null && error == null -> LinearProgressIndicator()
+                    c == null && error == null -> SkeletonText()
                     c != null && !c.valid -> Text(c.reason ?: stringResource(R.string.redeem_invite_invitacion_no_valida))
                     c != null && c.kind == "adm" -> {
                         Text(stringResource(R.string.redeem_invite_te_invitaron_como_administrador_de))

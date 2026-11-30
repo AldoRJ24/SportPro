@@ -144,10 +144,14 @@ class FamilyViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     /** Marca UNA notificación como leída (al tocarla). El punto verde desaparece al instante. */
-    fun markRead(id: String) {
-        if (_ui.value.notifications.none { it.id == id && it.isUnread }) return
-        _ui.update { s -> s.copy(notifications = s.notifications.map { if (it.id == id) it.copy(readAt = "now") else it }) }
-        viewModelScope.launch { runCatching { container.account.markRead(listOf(id)) } }
+    fun markRead(id: String) = markRead(listOf(id))
+
+    /** Marca varias a la vez (un renglón agrupado). */
+    fun markRead(ids: List<String>) {
+        val unread = _ui.value.notifications.filter { it.id in ids && it.isUnread }.map { it.id }
+        if (unread.isEmpty()) return
+        _ui.update { s -> s.copy(notifications = s.notifications.map { if (it.id in unread) it.copy(readAt = "now") else it }) }
+        viewModelScope.launch { runCatching { container.account.markRead(unread) } }
     }
 
     fun consumeMessage() = _ui.update { it.copy(message = null) }

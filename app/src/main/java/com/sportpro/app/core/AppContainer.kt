@@ -1,5 +1,6 @@
 package com.sportpro.app.core
 
+import com.sportpro.app.SportProApp
 import android.content.Context
 import com.sportpro.app.SupabaseProvider
 import com.sportpro.app.core.data.offline.PendingEventQueue
@@ -10,6 +11,7 @@ import com.sportpro.app.core.data.repo.SubscriptionRepository
 import com.sportpro.app.core.data.repo.VoiceRepository
 import com.sportpro.app.core.data.repo.CalendarRepository
 import com.sportpro.app.core.data.repo.PlayerRepository
+import com.sportpro.app.core.data.repo.ProfileRepository
 import com.sportpro.app.core.data.repo.ClubRepository
 import com.sportpro.app.core.data.repo.DocumentRepository
 import com.sportpro.app.core.data.repo.FeeRepository
@@ -27,6 +29,7 @@ import kotlinx.coroutines.SupervisorJob
   * appScope vive más que las pantallas: la cola sin conexión sigue enviando aunque cierres el partido.
   */
 class AppContainer(context: Context) {
+    val app: SportProApp = context.applicationContext as SportProApp
     val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val client = SupabaseProvider.client
 
@@ -43,5 +46,6 @@ class AppContainer(context: Context) {
     val voice: VoiceRepository = VoiceRepository(client)
     val calendar: CalendarRepository = CalendarRepository(client)
     val players: PlayerRepository = PlayerRepository(client)
+    val profiles: ProfileRepository = ProfileRepository(client)
     val queue: PendingEventQueue = PendingEventQueue(context.applicationContext, matches, appScope)
 }

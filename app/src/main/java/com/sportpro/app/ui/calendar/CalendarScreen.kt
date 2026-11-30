@@ -37,9 +37,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material3.Button
+import com.sportpro.app.ui.components.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import com.sportpro.app.ui.components.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -71,6 +71,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.sportpro.app.ui.components.SkeletonRows
 import com.sportpro.app.R
 import com.sportpro.app.core.AppContainer
 import com.sportpro.app.core.data.CalendarItem
@@ -250,9 +251,9 @@ fun CalendarScreen(matchesVm: MatchesViewModel, session: SessionViewModel, onOpe
                 MonthHeader(ui.month, onPrev = { vm.show(ui.month.minusMonths(1)) }, onNext = { vm.show(ui.month.plusMonths(1)) },
                     onToday = { vm.show(YearMonth.from(today)); selected = today.toString() })
             }
-            if (ui.loading) item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) }
             item { MonthGrid(ui.month, today, byDay, onDay = { selected = it.toString() }) }
             item { Legend() }
+            if (ui.loading && items.isEmpty()) item { SkeletonRows(3) }
             // Lo próximo (siguientes 7 días), para tenerlo a mano sin tocar días
             val upcoming = items.filter { !it.cancelled && it.start.toLocalDate() in today..today.plusDays(7) }.take(6)
             if (upcoming.isNotEmpty()) {

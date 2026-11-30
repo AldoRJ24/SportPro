@@ -22,6 +22,13 @@ local.properties
 **/build/
 /local.properties
 /.env
+# Firma de publicación y APK generados
+/keystore.properties
+/publicar/
+# Configuración de Firebase (push): cada quien descarga la suya
+google-services.json
+*service-account*.json
+*firebase-adminsdk*.json
 /.env.local
 *.jks
 *.keystore

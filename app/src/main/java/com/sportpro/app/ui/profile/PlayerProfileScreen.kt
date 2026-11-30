@@ -21,7 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import com.sportpro.app.ui.components.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -53,6 +53,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.sportpro.app.ui.components.SkeletonKind
 import com.sportpro.app.R
 import com.sportpro.app.core.AppContainer
 import com.sportpro.app.core.data.PlayerBody
@@ -82,6 +83,7 @@ data class PlayerProfileUi(
     val loading: Boolean = true,
     val error: String? = null,
     val profile: PlayerProfile? = null,
+    val bio: String? = null,
     val busy: Boolean = false,
     val message: String? = null,
 )
@@ -97,6 +99,7 @@ class PlayerProfileViewModel(private val container: AppContainer, private val pl
             try {
                 val p = container.players.profile(playerId)
                 _ui.update { it.copy(loading = false, error = null, profile = p) }
+                runCatching { container.profiles.playerBio(playerId) }.onSuccess { b -> _ui.update { it.copy(bio = b) } }
             } catch (e: Exception) {
                 _ui.update { it.copy(loading = false, error = e.friendlyMessage()) }
             }
@@ -151,10 +154,10 @@ fun PlayerProfileScreen(playerId: String, onBack: () -> Unit) {
     SpScaffold(title = ui.profile?.name ?: stringResource(R.string.pp_title), onBack = onBack, snackbarHostState = snack) { pad ->
         val p = ui.profile
         when {
-            ui.loading -> LoadingBox(Modifier.padding(pad))
+            ui.loading -> LoadingBox(Modifier.padding(pad), SkeletonKind.PROFILE)
             p == null -> ErrorBox(ui.error.orEmpty(), onRetry = vm::load, modifier = Modifier.padding(pad))
             else -> LazyColumn(contentPadding = PaddingValues(top = pad.calculateTopPadding(), bottom = pad.calculateBottomPadding() + 32.dp)) {
-                item { Header(p, onFollow = vm::toggleFollow) }
+                item { Header(p, ui.bio, onFollow = vm::toggleFollow) }
                 item { WinRateCard(p) }
                 item { StatsGrid(p) }
                 if (p.teams.isNotEmpty()) {
@@ -192,7 +195,7 @@ fun PlayerProfileScreen(playerId: String, onBack: () -> Unit) {
 }
 
 @Composable
-private fun Header(p: PlayerProfile, onFollow: () -> Unit) {
+private fun Header(p: PlayerProfile, bio: String?, onFollow: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(top = 8.dp, start = 20.dp, end = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         // Foto con aro degradado (en un menor de otra familia, iniciales: regla de privacidad)
         Box(
@@ -212,6 +215,7 @@ private fun Header(p: PlayerProfile, onFollow: () -> Unit) {
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        if (!bio.isNullOrBlank()) Text(bio, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
         Spacer(Modifier.height(14.dp))
         // Contadores estilo red social
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {

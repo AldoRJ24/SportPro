@@ -1,5 +1,9 @@
 package com.sportpro.app.ui.components
 
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -64,24 +68,34 @@ fun TeamName(
 /** Texto dorado animado (también lo usa la tarjeta del plan Gold). */
 @Composable
 fun GoldText(text: String, modifier: Modifier = Modifier, style: TextStyle = LocalTextStyle.current, maxLines: Int = 1) {
-    val shift by rememberInfiniteTransition(label = "gold").animateFloat(
+    val shift = rememberInfiniteTransition(label = "gold").animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(2600, easing = LinearEasing), RepeatMode.Restart),
         label = "goldShift",
     )
     // Degradado diagonal que se desplaza: el tramo claro («brillo») cruza el texto de izquierda a derecha
+    // El valor animado se lee SOLO al dibujar: a 120 Hz no se recompone ni se vuelve a medir el texto
     val span = 420f
-    val brush = Brush.linearGradient(
-        colors = listOf(GoldDeep, GoldMid, GoldLight, GoldShine, GoldLight, GoldMid, GoldDeep),
-        start = Offset(-span + shift * span * 2, 0f),
-        end = Offset(shift * span * 2, span * 0.35f),
-        tileMode = TileMode.Mirror,
-    )
     Text(
         text,
-        modifier = modifier,
-        style = style.copy(brush = brush, fontWeight = style.fontWeight ?: FontWeight.SemiBold),
+        modifier = modifier
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .drawWithContent {
+                drawContent()
+                val s = shift.value
+                drawRect(
+                    Brush.linearGradient(
+                        colors = listOf(GoldDeep, GoldMid, GoldLight, GoldShine, GoldLight, GoldMid, GoldDeep),
+                        start = Offset(-span + s * span * 2, 0f),
+                        end = Offset(s * span * 2, span * 0.35f),
+                        tileMode = TileMode.Mirror,
+                    ),
+                    blendMode = BlendMode.SrcIn,
+                )
+            },
+        color = GoldMid,
+        style = style.copy(fontWeight = style.fontWeight ?: FontWeight.SemiBold),
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
     )

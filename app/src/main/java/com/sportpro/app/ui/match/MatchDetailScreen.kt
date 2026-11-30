@@ -1,4 +1,5 @@
 package com.sportpro.app.ui.match
+import com.sportpro.app.ui.components.SkeletonKind
 import com.sportpro.app.core.AppText
 import androidx.compose.ui.res.stringResource
 import com.sportpro.app.R
@@ -21,7 +22,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import com.sportpro.app.ui.components.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -113,7 +114,7 @@ fun MatchDetailScreen(matchId: String, onBack: () -> Unit, onSetup: () -> Unit, 
         },
     ) { pad ->
         when {
-            ui.loading && match == null -> LoadingBox(Modifier.padding(pad))
+            ui.loading && match == null -> LoadingBox(Modifier.padding(pad), SkeletonKind.MATCH)
             ui.error != null && match == null -> ErrorBox(ui.error!!, onRetry = vm::load, modifier = Modifier.padding(pad))
             match != null -> Column(Modifier.padding(pad).fillMaxSize()) {
                 if (ui.busy) LinearProgressIndicator(Modifier.fillMaxWidth())

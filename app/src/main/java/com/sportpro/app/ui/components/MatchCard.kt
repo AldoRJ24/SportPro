@@ -1,5 +1,6 @@
 package com.sportpro.app.ui.components
 import androidx.compose.ui.res.stringResource
+import com.sportpro.app.ui.theme.rememberHaptics
 import com.sportpro.app.R
 
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -86,7 +87,8 @@ fun MatchCard(
                 // Estrella de favorito: dorada si está marcado, gris tenue si no
                 if (favorite != null && onToggleFavorite != null) {
                     val label = stringResource(if (favorite) R.string.match_card_quitar_favorito else R.string.match_card_marcar_favorito)
-                    IconButton(onClick = onToggleFavorite, modifier = Modifier.padding(start = 4.dp).size(36.dp)) {
+                    val haptics = rememberHaptics()
+                    IconButton(onClick = { haptics.toggle(!favorite); onToggleFavorite() }, modifier = Modifier.padding(start = 4.dp).size(36.dp)) {
                         Icon(
                             Icons.Filled.Star,
                             contentDescription = label,

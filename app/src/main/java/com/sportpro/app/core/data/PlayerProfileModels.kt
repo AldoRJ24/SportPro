@@ -70,4 +70,12 @@ data class FollowResult(val following: Boolean = false, val followers: Int = 0)
 
 /** Contadores del perfil (migración 028). */
 @Serializable
-data class ProfileCounts(val following: Int = 0, val followers: Int = 0, val likes: Int = 0)
+data class ProfileCounts(
+    val following: Int = 0,
+    val followers: Int = 0,
+    val likes: Int = 0,
+    val posts: Int = 0,
+    val bio: String? = null,
+    /** Puedo publicar (entrenador o administrador de un club). Migración 032. */
+    @SerialName("can_publish") val canPublish: Boolean = false,
+)

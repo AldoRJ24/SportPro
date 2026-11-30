@@ -31,6 +31,9 @@ function projectKey(newVar: string, legacyVar: string): string {
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
+// Los errores «de negocio» van con 200 y un campo «error»: la app muestra solo el motivo, en español,
+// en vez del texto técnico de un fallo HTTP.
+const fail = (error: string) => json({ error });
 
 const SYSTEM_PROMPT = `Eres un redactor deportivo para una academia de fútbol formativo.
 Recibirás ÚNICAMENTE una lista cronológica de eventos de un partido en formato JSON.
@@ -66,69 +69,94 @@ Deno.serve(async (req) => {
       auth: { persistSession: false, autoRefreshToken: false },
     });
     const { data: ok, error: oe } = await userClient.rpc("can_generate_summary", { p_match: match_id });
-    if (oe) return json({ error: `No se pudo verificar el permiso: ${oe.message}` }, 500);
-    if (ok !== true) return json({ error: "Solo el DT puede generar el resumen de un partido finalizado" }, 403);
+    if (oe) return fail(`No se pudo verificar el permiso: ${oe.message}`);
+    if (ok !== true) return fail("Solo el DT puede generar el resumen de un partido finalizado");
 
     // 2b) Plan de la academia (migración 023): Básico no tiene IA; Black 3 y Gold 15 usos cada
     //     3 días por entrenador. Si no hay cupo, el servidor responde con el motivo y la fecha.
     const { error: qe } = await userClient.rpc("ai_quota_check", { p_match: match_id });
-    if (qe) return json({ error: qe.message }, 402);
+    if (qe) return fail(qe.message);
 
     // 3) Datos para la IA: SIN nombres (seudónimos J1.. / R1..)
     const { data: payload, error: pe } = await admin.rpc("build_ai_payload", { p_match: match_id });
-    if (pe || !payload) return json({ error: "No se pudieron leer los eventos" }, 500);
-    if (!payload.events?.length) return json({ error: "El partido no tiene eventos registrados" }, 422);
+    if (pe || !payload) return fail("No se pudieron leer los eventos");
+    if (!payload.events?.length) return fail("El partido no tiene eventos registrados");
 
     // 4) Llamada a Gemini (REST)
     const model = Deno.env.get("GEMINI_MODEL") || "gemini-3.6-flash";
     const apiKey = Deno.env.get("GEMINI_API_KEY");
-    if (!apiKey) return json({ error: "Falta el secreto GEMINI_API_KEY en Edge Functions → Secrets" }, 500);
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-        contents: [{ role: "user", parts: [{ text: JSON.stringify(payload) }] }],
-        // Gemini 3.x: los parámetros de muestreo se ignoran y el razonamiento interno consume
-        // del límite de salida; por eso el límite es amplio (el prompt pide 1–2 párrafos).
-        generationConfig: { maxOutputTokens: 4096 },
-      }),
-    });
-    if (r.status === 429) return json({ error: "La IA está saturada. Intenta de nuevo en un minuto." }, 429);
-    if (!r.ok) {
-      const detail = await r.text();
-      return json({ error: `Error del proveedor de IA (${r.status}). Revisa GEMINI_API_KEY y GEMINI_MODEL.`, detail }, 502);
-    }
-    const g = await r.json();
-    const parts: { text?: string; thought?: boolean }[] = g?.candidates?.[0]?.content?.parts ?? [];
-    const text = parts.filter((p) => !p.thought).map((p) => p.text ?? "").join("").trim();
-    if (!text) {
-      const reason = g?.candidates?.[0]?.finishReason ?? "desconocido";
-      return json({ error: `La IA no devolvió texto (motivo: ${reason}). Intenta de nuevo.` }, 502);
-    }
-
-    // 5) Verificación anti-alucinación (mínima): los seudónimos citados deben existir en los eventos
+    if (!apiKey) return fail("Falta el secreto GEMINI_API_KEY en Edge Functions → Secrets");
+    // Pseudónimos que existen de verdad en los eventos (verificación anti-alucinación del paso 5)
     const known = new Set<string>();
     for (const e of payload.events) {
       if (e.actor) known.add(e.actor);
       for (const k of ["assist", "player_in", "player_out"]) if (e.details?.[k]) known.add(e.details[k]);
     }
-    const cited = text.match(/\b[JR]\d+\b/g) ?? [];
-    const invented = cited.filter((a) => !known.has(a));
-    if (invented.length) return json({ error: "La IA citó jugadores inexistentes; reintenta", invented }, 422);
+
+    // Redactar 1–2 párrafos es una tarea simple: se pide pensar poco (responde en segundos en vez de
+    // medio minuto). Si el modelo no acepta esa opción, se repite sin ella.
+    const call = (thinking: boolean) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+      signal: AbortSignal.timeout(30_000),
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+        contents: [{ role: "user", parts: [{ text: JSON.stringify(payload) }] }],
+        // El razonamiento interno consume del límite de salida; por eso el límite es amplio.
+        generationConfig: { maxOutputTokens: 4096, ...(thinking ? { thinkingConfig: { thinkingLevel: "low" } } : {}) },
+      }),
+    });
+
+    // Hasta 2 intentos: la IA a veces responde 503 (saturada), tarda de más, viene vacía o cita a un
+    // jugador que no existe. Antes cualquiera de esos casos era un error para el DT.
+    let text = "";
+    let problem = "La IA no respondió. Intenta de nuevo en un momento.";
+    for (let attempt = 0; attempt < 2 && !text; attempt++) {
+      if (attempt > 0) await new Promise((ok) => setTimeout(ok, 1200));
+      let r: Response;
+      try {
+        r = await call(true);
+        if (r.status === 400) r = await call(false);
+      } catch {
+        problem = "La IA tardó demasiado. Intenta de nuevo en un momento.";
+        continue;
+      }
+      if (r.status === 429) {
+        problem = "La IA está saturada. Intenta de nuevo en un minuto.";
+        break;
+      }
+      if (!r.ok) {
+        console.error("gemini", r.status, (await r.text()).slice(0, 500));
+        problem = r.status >= 500
+          ? "La IA está ocupada en este momento. Intenta de nuevo en un minuto."
+          : `Error del proveedor de IA (${r.status}). Revisa GEMINI_API_KEY y GEMINI_MODEL.`;
+        if (r.status < 500) break;
+        continue;
+      }
+      const g = await r.json();
+      const parts: { text?: string; thought?: boolean }[] = g?.candidates?.[0]?.content?.parts ?? [];
+      const candidate = parts.filter((p) => !p.thought).map((p) => p.text ?? "").join("").trim();
+      // 5) Verificación anti-alucinación (mínima): los seudónimos citados deben existir en los eventos
+      const invented = (candidate.match(/\b[JR]\d+\b/g) ?? []).filter((x) => !known.has(x));
+      if (!candidate) problem = "La IA no devolvió texto. Intenta de nuevo.";
+      else if (invented.length) problem = "La IA citó jugadores que no existen. Intenta de nuevo.";
+      else text = candidate;
+    }
+    if (!text) return fail(problem);
     // Pendiente: validar también minutos y marcador citados contra payload.events / payload.match.
 
     // 6) Restituir nombres (menores = "Nombre + inicial") y guardar el borrador (máx. 3 regeneraciones)
     const { data: rendered, error: re } = await admin.rpc("render_ai_text", { p_match: match_id, p_text: text });
-    if (re) return json({ error: "No se pudo preparar el texto" }, 500);
+    if (re) return fail("No se pudo preparar el texto");
     const { data: summaryId, error: se } = await admin.rpc("upsert_ai_summary", {
       p_match: match_id, p_text: rendered, p_model: model,
     });
-    if (se) return json({ error: se.message }, 409);
+    if (se) return fail(se.message);
     // 7) Recién ahora se descuenta el uso: si la IA o el guardado fallaron, no se gastó nada
     await admin.rpc("ai_usage_record", { p_user: u.user.id, p_match: match_id, p_feature: "match_summary" });
     return json({ summary_id: summaryId, text: rendered });
   } catch (e) {
-    return json({ error: String(e) }, 500);
+    console.error(e);
+    return fail("No se pudo generar el resumen. Intenta de nuevo en un momento.");
   }
 });

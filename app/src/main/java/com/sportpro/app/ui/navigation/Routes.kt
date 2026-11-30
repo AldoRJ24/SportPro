@@ -58,5 +58,15 @@ import kotlinx.serialization.Serializable
 // Modo manos libres: crear un partido conversando (migración 024)
 @Serializable data object VoiceAssistantRoute
 
+// Publicaciones (migración 031): crear y ver una sola
+@Serializable data class CreatePostRoute(val story: Boolean = false)
+@Serializable data class StoryRoute(val kind: String, val id: String)
+@Serializable data class TagRoute(val tag: String)
+@Serializable data object BlockedAccountsRoute
+@Serializable data class PostRoute(val postId: String)
+
+// Perfil público de una persona (user), un club (academy) o un equipo (team). Migración 032
+@Serializable data class PublicProfileRoute(val kind: String, val id: String)
+
 // Perfil público de un jugador (migración 026)
 @Serializable data class PlayerProfileRoute(val playerId: String)

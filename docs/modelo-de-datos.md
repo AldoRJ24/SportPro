@@ -55,7 +55,7 @@ El diagrama muestra solo las relaciones principales. Las tablas completas están
 |---|---|---|
 | `academies` | Academia: nombre, ciudad, foto y estado (pendiente, verificada, suspendida) | Solo el superadmin cambia el estado |
 | `academy_memberships` | Qué rol tiene cada usuario en cada academia (administrador, DT, jugador, apoderado) | Un administrador no puede crear otro administrador |
-| `teams` | Equipo: nombre, categoría, edad máxima, formato por defecto, minutos por tiempo y código para unirse | La foto se copia siempre de su academia |
+| `teams` | Equipo: nombre, categoría, edad máxima, formato por defecto, minutos por tiempo y código para unirse | `photo_path` es la foto propia (la cambian su DT o el administrador del club); `crest_path` es la que se muestra: la propia o, si no hay, la de su academia |
 | `team_staff` | Qué DT o asistente dirige cada equipo | Lo asigna el administrador |
 | `players` | Perfil deportivo del jugador: nombre, fecha de nacimiento y posición | Puede existir sin cuenta (menores de 13, creados por su apoderado) |
 | `player_private_data` | Datos sensibles del jugador: talla, peso, teléfono y contacto de emergencia | Separados a propósito: solo los ven el apoderado, el propio jugador y su staff |
@@ -89,7 +89,16 @@ El diagrama muestra solo las relaciones principales. Las tablas completas están
 |---|---|---|
 | `match_summaries` | Resumen del partido: texto de la IA, texto final, estado (borrador o aprobado), visibilidad y si acepta comentarios | Nada se publica sin la aprobación del DT |
 | `match_summary_versions` | Cada versión generada o editada del resumen | Máximo 3 generaciones por partido |
-| `post_likes` | Me gusta de cada usuario en una publicación | Uno por usuario y publicación |
+| `posts` | Toda publicación: resumen de partido (su id es el del partido) o libre (texto, fotos o video), con autor, club, audiencia y si se retiró | Se retira, no se borra |
+| `post_media` | Fotos o video de una publicación | Hasta 5 fotos o 1 video; apunta a archivos del bucket privado `post-media` |
+| `post_saves` | Publicaciones guardadas por cada usuario | Privadas |
+| `post_reports` | Reportes de publicaciones | Con 3 personas distintas se retira |
+| `post_hashtags`, `post_mentions` | Hashtags y personas mencionadas, leídos del texto por el servidor | Se recalculan al editar |
+| `stories`, `story_views` | Historias de 24 horas y quién las vio, con su me gusta | Al vencer se borra solo el archivo |
+| `user_blocks` | Quién bloqueó a quién | Privada |
+| `device_tokens`, `push_config` | Celulares registrados para push y dirección de la función que envía | Máximo 5 por cuenta |
+| `profile_follows` | Quién sigue a qué entrenador o administrador | Solo personas con cargo en un club |
+| `post_likes` | Me gusta de cada usuario en una publicación | Uno por usuario y publicación. Su columna `match_id` es el id de la publicación |
 | `post_comments` | Comentarios de una publicación | Al moderar se vacía el texto, pero la fila queda y el original va a auditoría |
 
 ## 5. Mensualidades (simuladas)
@@ -127,7 +136,8 @@ Los archivos están en el bucket privado `documents` de Storage, en la carpeta `
 | Bucket | Público | Contenido | Quién escribe |
 |---|---|---|---|
 | `avatars` | Sí | Fotos de perfil | Cada adulto, solo en su carpeta. Los menores no pueden publicar foto |
-| `academy-logos` | Sí | Foto de la academia | El administrador, solo en la carpeta de su academia |
+| `academy-logos` | Sí | Foto de la academia y de sus equipos | El administrador, en la carpeta de su academia; el administrador o el DT del equipo, en `teams/{equipo}` |
+| `post-media` | **No** | Fotos y videos de publicaciones | Entrenadores y administradores, solo en su carpeta; un archivo publicado no se cambia |
 | `documents` | **No** | Documentos de jugadores | El apoderado (o el jugador adulto), solo en la carpeta del jugador |
 
 ## Funciones del servidor

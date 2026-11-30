@@ -46,8 +46,21 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import com.sportpro.app.R
+import com.sportpro.app.core.AppText
+import com.sportpro.app.core.data.FeedScope
 import com.sportpro.app.core.data.PlayerProfile
+import com.sportpro.app.core.data.PublicProfile
+import com.sportpro.app.core.data.friendlyMessage
+import com.sportpro.app.ui.components.SegmentedControl
+import com.sportpro.app.ui.feed.FeedViewModel
+import com.sportpro.app.ui.feed.postGrid
 import com.sportpro.app.core.data.ProfileCounts
 import com.sportpro.app.ui.components.Avatar
 import com.sportpro.app.ui.components.BellAction
@@ -78,6 +91,9 @@ fun ProfileScreen(
     onOpenMatch: (String) -> Unit,
     onOpenPlayer: (String) -> Unit,
     onTeamRoster: (String, String) -> Unit,
+    onOpenProfile: (String, String) -> Unit,
+    onOpenPost: (String) -> Unit,
+    onCreatePost: () -> Unit,
 ) {
     val container = LocalAppContainer.current
     val context = LocalContext.current
@@ -86,17 +102,37 @@ fun ProfileScreen(
     val ui by vm.ui.collectAsStateWithLifecycle()
     val snack = remember { SnackbarHostState() }
     LaunchedEffect(ctx) { vm.load(ctx) }
+    var refresh by remember { mutableIntStateOf(0) }
     val currentCtx by rememberUpdatedState(ctx)
     LifecycleResumeEffect(vm) {
         vm.load(currentCtx)
+        refresh++
         onPauseOrDispose { }
     }
     LaunchedEffect(ui.message) { ui.message?.let { snack.showSnackbar(it); vm.consumeMessage() } }
 
     // Contadores (seguidores, siguiendo, me gusta) y mi ficha de jugador, si tengo
-    val counts by produceState(ProfileCounts(), ctx?.userId, ui.notifications.size) {
+    val counts by produceState(ProfileCounts(), ctx?.userId, ui.notifications.size, refresh) {
         value = runCatching { container.players.myCounts() }.getOrDefault(value)
     }
+    // Mi club: en qué clubes trabajo y quién los administra (para un DT, su administrador)
+    val me by produceState<PublicProfile?>(null, ctx?.userId, refresh) {
+        val id = ctx?.userId ?: return@produceState
+        value = runCatching { container.profiles.profile("user", id) }.getOrDefault(value)
+    }
+    var tab by rememberSaveable { mutableIntStateOf(0) }          // 0 = mis publicaciones, 1 = guardados
+    var savedTab by rememberSaveable { mutableIntStateOf(0) }     // 0 = videos, 1 = fotos y textos
+    val showMine = counts.canPublish || counts.posts > 0
+    val mineVm: FeedViewModel? = ctx?.userId?.let { id -> viewModel(key = "mine-$id") { FeedViewModel(container, FeedScope.of("user", id)) } }
+    val savedVideosVm: FeedViewModel = viewModel(key = "saved-v-${ctx?.userId}") { FeedViewModel(container, FeedScope.SavedVideos) }
+    val savedOtherVm: FeedViewModel = viewModel(key = "saved-o-${ctx?.userId}") { FeedViewModel(container, FeedScope.SavedOther) }
+    val savedTabOn = tab == 1 || !showMine
+    val gridVm = if (!savedTabOn) mineVm else if (savedTab == 0) savedVideosVm else savedOtherVm
+    val grid by (gridVm ?: savedOtherVm).ui.collectAsStateWithLifecycle()
+    LaunchedEffect(gridVm, refresh) { gridVm?.load() }
+    var editingBio by rememberSaveable { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    var savingBio by remember { mutableStateOf(false) }
     val own = ctx?.ownPlayer
     val ownProfile by produceState<PlayerProfile?>(null, own?.id) {
         value = own?.let { runCatching { container.players.profile(it.id) }.getOrNull() }
@@ -120,6 +156,7 @@ fun ProfileScreen(
                         contentAlignment = Alignment.Center,
                     ) { Avatar(ctx?.displayName ?: "?", ctx?.profile?.avatarPath, size = 84.dp) }
                     Row(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        if (showMine) Count(counts.posts, stringResource(R.string.profile_count_posts))
                         Count(counts.followers, stringResource(R.string.pp_followers))
                         Count(counts.following, stringResource(R.string.pp_following))
                         Count(counts.likes, stringResource(R.string.pp_likes))
@@ -137,6 +174,7 @@ fun ProfileScreen(
                     if (roles.isNotEmpty()) {
                         Text(roles.joinToString("\n"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                    BioText(counts.bio, canEdit = true, onEdit = { editingBio = true })
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilledTonalButton(onClick = onEditProfile, shape = RoundedCornerShape(10.dp), modifier = Modifier.weight(1f)) {
@@ -165,6 +203,18 @@ fun ProfileScreen(
             }
             if (ctx?.managedTeams.orEmpty().isNotEmpty()) {
                 item { TeamJoinRequestsBlock(onChanged = { session.refreshContext() }) }
+            }
+
+            // ---- Mi club y quién lo administra (entrenadores y administradores)
+            val roles = me?.roles.orEmpty()
+            if (roles.isNotEmpty()) {
+                item { Title(stringResource(if (roles.size == 1) R.string.profile_my_club else R.string.profile_my_clubs)) }
+                item { ClubRows(roles, onOpenProfile) }
+            }
+            val admins = me?.admins.orEmpty()
+            if (admins.isNotEmpty()) {
+                item { Title(stringResource(if (admins.size == 1) R.string.profile_my_admin else R.string.profile_my_admins)) }
+                item { PersonRows(admins, showDetail = true, onOpenProfile) }
             }
 
             // ---- Mi ficha de jugador
@@ -211,6 +261,29 @@ fun ProfileScreen(
                 }
             }
 
+            // ---- Mis publicaciones y mis guardados (solo yo veo los guardados)
+            item {
+                Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (showMine) {
+                        SegmentedControl(listOf(stringResource(R.string.profile_posts), stringResource(R.string.profile_saved)), tab, { tab = it })
+                    } else {
+                        Text(stringResource(R.string.profile_saved), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    }
+                    if (savedTabOn) {
+                        SegmentedControl(listOf(stringResource(R.string.profile_saved_videos), stringResource(R.string.profile_saved_other)), savedTab, { savedTab = it })
+                        Text(stringResource(R.string.profile_saved_private), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else if (counts.canPublish) {
+                        FilledTonalButton(onClick = onCreatePost, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.post_create)) }
+                    }
+                }
+            }
+            postGrid(
+                grid,
+                emptyText = context.getString(if (!savedTabOn) R.string.profile_no_posts_mine else R.string.profile_no_saved),
+                onOpenPost = onOpenPost,
+                onEnd = { gridVm?.loadMore() },
+            )
+
             // ---- Todo lo demás está en el menú
             item {
                 Text(
@@ -219,6 +292,23 @@ fun ProfileScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.fillMaxWidth().clickable(onClick = onMenu).padding(20.dp),
                 )
+            }
+        }
+    }
+    if (editingBio) {
+        BioDialog(counts.bio.orEmpty(), savingBio, onDismiss = { editingBio = false }) { bio ->
+            scope.launch {
+                savingBio = true
+                try {
+                    container.profiles.setBio("user", ctx?.userId.orEmpty(), bio)
+                    editingBio = false
+                    refresh++
+                    snack.showSnackbar(AppText.get(R.string.bio_saved))
+                } catch (e: Exception) {
+                    snack.showSnackbar(e.friendlyMessage())
+                } finally {
+                    savingBio = false
+                }
             }
         }
     }

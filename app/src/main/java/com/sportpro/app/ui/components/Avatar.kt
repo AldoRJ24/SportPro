@@ -64,8 +64,8 @@ fun Avatar(name: String, avatarPath: String?, size: Dp = 48.dp, modifier: Modifi
     RemoteCircleImage(name, SupabaseProvider.avatarUrl(avatarPath), size, modifier, ring)
 
 /**
- * Escudo de un equipo o academia: la foto de la academia si el administrador subió una;
- * si no, las iniciales. Todos los equipos de una academia comparten la misma foto.
+ * Escudo de un equipo o academia: la foto propia del equipo si tiene; si no, la de su academia;
+ * y si tampoco hay, las iniciales (el servidor decide cuál va en crest_path, migración 030).
  */
 @Composable
 fun TeamCrest(name: String, crestPath: String?, size: Dp = 48.dp, modifier: Modifier = Modifier, ring: Color? = null) =

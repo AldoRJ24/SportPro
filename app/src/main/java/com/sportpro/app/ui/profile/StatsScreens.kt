@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.sportpro.app.ui.components.SkeletonKind
 import com.sportpro.app.core.data.PlayerStats
 import com.sportpro.app.core.data.TeamStats
 import com.sportpro.app.core.data.friendlyMessage
@@ -77,7 +78,7 @@ fun PlayerStatsScreen(playerId: String, name: String, onBack: () -> Unit) {
             val s = stats
             when {
                 error != null -> ErrorBox(error!!, onRetry = { attempt++ })
-                s == null -> LoadingBox()
+                s == null -> LoadingBox(kind = SkeletonKind.GRID)
                 else -> {
                     // Sin partidos finalizados todos los números son 0: se explica por qué
                     if (s.matchesPlayed == 0) {
@@ -112,7 +113,7 @@ fun TeamStatsScreen(teamId: String, name: String, onBack: () -> Unit) {
             val s = stats
             when {
                 error != null -> ErrorBox(error!!, onRetry = { attempt++ })
-                s == null -> LoadingBox()
+                s == null -> LoadingBox(kind = SkeletonKind.GRID)
                 else -> {
                     // Sin partidos finalizados todos los números son 0: se explica por qué
                     if (s.matchesPlayed == 0) {

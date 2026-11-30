@@ -42,6 +42,9 @@ alter table auth.users add column if not exists email_change_token_current varch
 alter table auth.users add column if not exists phone_change varchar(255);
 alter table auth.users add column if not exists phone_change_token varchar(255);
 alter table auth.users add column if not exists reauthentication_token varchar(255);
+alter table auth.users add column if not exists phone text;
+alter table auth.users add column if not exists banned_until timestamptz;
+create table if not exists auth.sessions (id uuid primary key default gen_random_uuid(), user_id uuid references auth.users(id) on delete cascade);
 create table if not exists auth.identities (
   id              uuid primary key default gen_random_uuid(),
   user_id         uuid not null references auth.users(id) on delete cascade,

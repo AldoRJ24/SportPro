@@ -80,6 +80,9 @@ Tablas agregadas en las migraciones 008 a 011, con su política de lectura. Ning
 | `tryouts` | Cualquier usuario si el aviso está abierto y la academia verificada; quien lo gestiona; quien se inscribió |
 | `tryout_applications` | Quien envió la inscripción y quien gestiona el aviso |
 | `match_favorites` (migración 014, posterior a esta revisión) | Solo su dueño |
+| `posts` (migración 031) | Quien puede ver la publicación según su audiencia |
+| `post_media`, `post_saves`, `post_reports`, `profile_follows` (migración 031) | Nadie directo: solo por funciones |
+| `user_blocks`, `post_mentions`, `post_hashtags`, `stories`, `story_views`, `device_tokens`, `push_config` (034 y 035) | Nadie directo: solo por funciones |
 
 Cada política está cubierta por la prueba de humo con casos de «quién ve» y «quién no ve», incluido un usuario ajeno a la academia.
 
@@ -100,6 +103,59 @@ El árbitro registra el partido desde una página web sin crear cuenta. Es la de
 | Cabeceras web | `no-referrer`, `noindex`, sin incrustar en otras páginas y solo conexiones a Supabase |
 
 **Riesgo aceptado:** quien obtenga el QR puede registrar eventos de ese partido hasta que el DT lo cambie o lo desactive. Se aceptó porque el usuario pidió que el árbitro no necesite cuenta; el daño queda limitado a un solo partido y todo lo que haga queda trazado y se puede anular.
+
+### Manos libres en vivo (Gemini Live)
+
+| Medida | Detalle |
+|---|---|
+| Clave protegida | `GEMINI_API_KEY` solo vive en el servidor. El celular recibe un permiso de un solo uso: 1 minuto para conectarse y 10 de duración |
+| Permiso acotado | Modelo, instrucciones y acciones van fijados por el servidor; el cliente no puede cambiarlos |
+| Acceso | La función exige sesión y que el plan incluya el asistente (`voice_access`) |
+| Sin escritura directa | Ninguna acción de la IA escribe en la base: crear pasa por las mismas funciones del formulario |
+| Micrófono | Se suelta al salir o pasar a segundo plano, y se pausa tras 2 minutos sin voz |
+
+**Riesgo aceptado:** la capa gratuita permite a Google usar el contenido para mejorar sus productos. Se aceptó porque los datos son simulados y de uso institucional.
+
+### Publicaciones y perfiles públicos (migraciones 031 a 033)
+
+| Medida | Detalle |
+|---|---|
+| Quién publica | Solo administradores y entrenadores, mayores de edad, y solo en nombre de su club (`can_publish_as`). El superadmin no |
+| Quién ve | `can_view_post` decide por audiencia: todos, seguidores, club o equipo. La usan las listas, Realtime y Storage |
+| Archivos | Bucket privado, 20 MB, solo JPEG y MP4. No se modifican ni se borran una vez publicados |
+| Ubicación | Las fotos se vuelven a crear y los videos se vuelven a empaquetar sin el GPS |
+| Menores | Para subir fotos o video hay que declarar que se tiene autorización (queda en `media_consent` y en la auditoría). De un menor solo sale «Nombre I.»; su foto y su descripción, solo para su club |
+| Guardados | Nadie los lee salvo su dueño, ni siquiera el autor |
+| Perfil público | Sin correo, teléfono ni fecha de nacimiento. De un apoderado no se publica el club de su hijo |
+| Moderación | Filtro de palabras, reportes (3 personas la retiran), edición con historial; nada se borra de la base |
+
+**Límite conocido:** la autorización es una declaración de quien publica; la app no puede comprobarla.
+
+### Bloqueos, menciones, historias y push (migraciones 034 y 035)
+
+| Medida | Detalle |
+|---|---|
+| Bloqueo | Se aplica en `can_view_post`, `can_view_story`, perfiles, búsqueda, seguidores, comentarios y avisos. Nadie sabe quién lo bloqueó |
+| Menciones | El aviso no lleva el texto: la persona mencionada podría no tener permiso para verlo. A un menor solo lo menciona alguien de su club |
+| Nombre de usuario | El de un menor usa su primer nombre y una inicial |
+| Búsqueda de personas | Solo cargos de club o gente de mi club. Los apoderados no aparecen para extraños |
+| Historias | Mismas audiencias y autorización que las publicaciones; solo el autor ve quién las vio |
+| Push | Firebase recibe solo el id y el tipo. `device_tokens` no se lee desde la app; `push_claim` solo lo ejecuta el servidor |
+| Pantalla bloqueada | Convocatorias, vínculos, documentos y pagos muestran un texto genérico |
+| Cuenta de servicio | Solo en los secretos de Supabase. `google-services.json` y las claves están en `.gitignore` |
+
+**Aviso:** las dos funciones `send-push` y `voice-live-token` tienen «Verify JWT» desactivado a propósito; cada una valida por su cuenta.
+
+### Actualizaciones de la app
+
+| Medida | Detalle |
+|---|---|
+| Origen fijo | Solo el repositorio del proyecto; la etiqueta y el nombre del archivo no pueden apuntar a otra parte |
+| Integridad | SHA-256, paquete, número de versión y misma firma antes de instalar; Android la vuelve a comprobar |
+| Firma | Se genera en la PC con contraseña aleatoria; `keystore.properties` está en `.gitignore` |
+| Claves en el APK | Solo la URL y la clave publicable de Supabase, pensadas para ser públicas |
+
+**Riesgo aceptado:** quien controle la cuenta de GitHub puede publicar un `version.json`, pero no un APK que se instale sin la firma. Conviene activar la verificación en dos pasos.
 
 ## 6. Límites de esta revisión
 

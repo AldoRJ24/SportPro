@@ -1,5 +1,7 @@
 package com.sportpro.app
 
+import com.sportpro.app.core.push.PushLinks
+import com.sportpro.app.core.push.Push
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
@@ -13,6 +15,7 @@ import io.github.jan.supabase.auth.handleDeeplinks
 import com.sportpro.app.ui.navigation.SportProRoot
 import com.sportpro.app.ui.theme.SportProTheme
 import com.sportpro.app.ui.theme.rememberIsDark
+import com.sportpro.app.ui.theme.requestHighRefreshRate
 import androidx.compose.runtime.LaunchedEffect
 
 class MainActivity : ComponentActivity() {
@@ -24,6 +27,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) {
             handleInvite(intent)
             handleAuthLink(intent)
+            PushLinks.offer(intent?.getStringExtra(PushLinks.EXTRA_ID))
         }
         setContent {
             val dark = rememberIsDark()
@@ -31,6 +35,22 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(dark) { applySystemBars(dark) }
             SportProTheme(dark = dark) { SportProRoot() }
         }
+    }
+
+    // Al volver a la app (o tras cambiar el ahorro de batería) se vuelve a pedir la máxima fluidez
+    override fun onStart() {
+        super.onStart()
+        Push.inForeground = true
+    }
+
+    override fun onStop() {
+        Push.inForeground = false
+        super.onStop()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        requestHighRefreshRate()
     }
 
     private fun applySystemBars(dark: Boolean) {
@@ -44,6 +64,7 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         handleInvite(intent)
         handleAuthLink(intent)
+        PushLinks.offer(intent.getStringExtra(PushLinks.EXTRA_ID))
     }
 
     /**

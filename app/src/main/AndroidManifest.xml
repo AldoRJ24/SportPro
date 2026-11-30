@@ -6,6 +6,17 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Modo manos libres: dictar el partido. Se pide recién al abrir ese modo, nunca antes. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Manos libres en vivo: usar el altavoz y la cancelación de eco (permiso normal, no se pregunta) -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+
+    <!-- Notificaciones push (Android 13+): se pide con una explicación previa -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- Actualizaciones dentro de la app: instalar la versión nueva y, si Android lo permite, sin volver a
+         preguntar (12+). BOOT_COMPLETED conserva la revisión diaria tras reiniciar el celular -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- Android 11+: para poder usar el reconocedor de voz y el lector de texto del sistema -->
     <queries>
@@ -78,6 +89,41 @@
                     android:scheme="sportpro" />
             </intent-filter>
         </activity>
+
+        <!-- Push: recibe de Firebase solo el id del aviso -->
+        <service
+            android:name=".core.push.SportProMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+        <!-- Botones de las notificaciones (confirmar convocatoria, marcar como leída) -->
+        <receiver
+            android:name=".core.push.PushActionReceiver"
+            android:exported="false" />
+        <!-- Actualizaciones: resultado de la instalación, aviso al terminar y revisión diaria -->
+        <receiver
+            android:name=".core.update.InstallResultReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".core.update.UpdatedReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+        <service
+            android:name=".core.update.UpdateCheckJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <!-- Sin analítica: Firebase se usa solo para entregar las push -->
+        <meta-data
+            android:name="firebase_messaging_auto_init_enabled"
+            android:value="true" />
+        <meta-data
+            android:name="firebase_analytics_collection_deactivated"
+            android:value="true" />
 
         <!-- Foto de un documento tomada con la cámara del sistema: la cámara guarda la imagen en
              la caché privada de la app a través de este proveedor (no hace falta permiso de cámara) -->

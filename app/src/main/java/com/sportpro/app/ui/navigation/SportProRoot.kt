@@ -1,4 +1,5 @@
 package com.sportpro.app.ui.navigation
+import com.sportpro.app.ui.update.UpdateGate
 import androidx.compose.ui.res.stringResource
 import com.sportpro.app.R
 
@@ -6,7 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
+import com.sportpro.app.ui.components.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -31,7 +32,7 @@ import com.sportpro.app.ui.auth.AuthViewModel
 import com.sportpro.app.ui.auth.LoginScreen
 import com.sportpro.app.ui.auth.RegisterScreen
 import com.sportpro.app.ui.family.GuardianLinkScreen
-import com.sportpro.app.ui.components.LoadingBox
+import com.sportpro.app.ui.components.AppSkeleton
 import com.sportpro.app.ui.session.SessionState
 import com.sportpro.app.ui.session.SessionViewModel
 
@@ -40,7 +41,7 @@ val LocalAppContainer = staticCompositionLocalOf<AppContainer> { error("AppConta
 /**
  * Raíz de la app: decide qué mostrar según la sesión (las «puertas»):
  * - sin configuración (local.properties) → aviso;
- * - cargando → indicador; sin sesión → login / registro;
+ * - cargando → silueta (skeleton) de Inicio; sin sesión → login / registro;
  * - con sesión: si es un jugador menor sin apoderado aprobado → solo la pantalla de vínculo;
  *   en otro caso → MainShell (menú principal con pestañas).
  */
@@ -48,10 +49,11 @@ val LocalAppContainer = staticCompositionLocalOf<AppContainer> { error("AppConta
 fun SportProRoot() {
     val app = LocalContext.current.applicationContext as SportProApp
     val container = app.container
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    // La actualización obligatoria va antes que todo, incluso sin sesión
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { UpdateGate {
         if (container == null) {
             MisconfiguredScreen()
-            return@Surface
+            return@UpdateGate
         }
         CompositionLocalProvider(LocalAppContainer provides container) {
             val session: SessionViewModel = viewModel { SessionViewModel(container) }
@@ -59,18 +61,18 @@ fun SportProRoot() {
             val ctx by session.context.collectAsStateWithLifecycle()
             val ctxError by session.contextError.collectAsStateWithLifecycle()
             when (state) {
-                SessionState.Loading -> LoadingBox()
+                SessionState.Loading -> AppSkeleton()
                 SessionState.SignedOut -> AuthNav(container)
                 is SessionState.SignedIn -> when {
                     ctx == null && ctxError != null -> ContextErrorScreen(ctxError!!, session)
-                    ctx == null -> LoadingBox()
+                    ctx == null -> AppSkeleton()
                     // Jugador menor sin apoderado aprobado: no entra a ningún apartado (migración 003)
                     ctx?.account?.needsGuardian == true -> GuardianLinkScreen(session)
                     else -> MainShell(session)
                 }
             }
         }
-    }
+    } }
 }
 
 /** Navegación sin sesión: login ↔ registro. Si llega un QR de invitación, abre el registro con el código ya validado. */
@@ -87,7 +89,13 @@ private fun AuthNav(container: AppContainer) {
             nav.navigate(RegisterRoute) { launchSingleTop = true }
         }
     }
-    NavHost(nav, startDestination = LoginRoute) {
+    NavHost(
+        nav, startDestination = LoginRoute,
+        enterTransition = { ScreenMotion.pushEnter },
+        exitTransition = { ScreenMotion.pushExit },
+        popEnterTransition = { ScreenMotion.popEnter },
+        popExitTransition = { ScreenMotion.popExit },
+    ) {
         composable<LoginRoute> { LoginScreen(vm, onRegister = { nav.navigate(RegisterRoute) }) }
         composable<RegisterRoute> { RegisterScreen(vm, onBackToLogin = { nav.popBackStack() }) }
     }

@@ -77,7 +77,8 @@ select pg_temp.expect_none(
                          'tryouts', 'tryout_applications', 'team_join_requests', 'post_likes', 'post_comments',
                          'match_summaries', 'match_summary_versions', 'match_event_revisions', 'match_operators', 'match_favorites', 'match_challenges', 'match_referee_links', 'match_lineup_submissions',
                          'match_lineup_formations', 'coach_formations', 'team_favorites',
-                         'guardian_player_links')),
+                         'guardian_player_links', 'posts', 'post_media', 'post_saves', 'post_reports', 'profile_follows',
+                         'user_blocks', 'post_mentions', 'post_hashtags', 'stories', 'story_views', 'device_tokens', 'push_config')),
   'las tablas sensibles solo se escriben por funciones');
 
 -- 6) Nada se borra: no hay permiso de DELETE sobre historial, jugadores, plantel ni eventos
@@ -113,5 +114,14 @@ select pg_temp.expect_none(
   (select string_agg(polname, ', ') from pg_policy
     where polrelid = 'storage.objects'::regclass and polname like 'documents\_%' and polcmd in ('w', 'd')),
   'no hay políticas de UPDATE ni DELETE sobre los documentos');
+
+-- 10) Los archivos de publicaciones son privados y no se modifican una vez subidos
+select pg_temp.expect_none(
+  (select 'post-media es público' from storage.buckets where id = 'post-media' and public),
+  'el bucket post-media es privado');
+select pg_temp.expect_none(
+  (select string_agg(polname, ', ') from pg_policy
+    where polrelid = 'storage.objects'::regclass and polname like 'post\_media\_files\_%' and polcmd = 'w'),
+  'no hay política de UPDATE sobre los archivos de publicaciones');
 
 \echo '=== AUDITORÍA DE SEGURIDAD: SIN HALLAZGOS ==='

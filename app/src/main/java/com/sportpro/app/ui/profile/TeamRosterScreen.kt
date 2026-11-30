@@ -38,11 +38,13 @@ import androidx.compose.ui.unit.dp
 import com.sportpro.app.R
 import com.sportpro.app.core.data.Position
 import com.sportpro.app.core.data.TeamPlayerRow
+import com.sportpro.app.core.data.TeamRef
 import com.sportpro.app.core.data.formatDay
 import com.sportpro.app.core.data.friendlyMessage
 import com.sportpro.app.ui.components.EmptyState
 import com.sportpro.app.ui.components.ErrorBox
 import com.sportpro.app.ui.components.LoadingBox
+import com.sportpro.app.ui.components.PhotoEditorRow
 import com.sportpro.app.ui.components.PositionBadge
 import com.sportpro.app.ui.components.PositionChips
 import com.sportpro.app.ui.components.ReasonDialog
@@ -56,13 +58,14 @@ import kotlinx.coroutines.launch
 
 /**
  * Plantel del equipo. El DT (o el admin):
+ *  - pone o quita la foto del equipo (solo su DT o el admin del club, migración 030);
  *  - invita jugadores con el código / QR del equipo;
  *  - asigna la posición habitual y el dorsal de cada uno;
  *  - da de baja a un jugador con motivo (no se borra: pasa a la lista de «Bajas»).
  * Cada cambio lo valida el servidor; aquí solo se muestra el resultado o el error.
  */
 @Composable
-fun TeamRosterScreen(teamId: String, name: String, onBack: () -> Unit) {
+fun TeamRosterScreen(teamId: String, name: String, onBack: () -> Unit, onPhotoChanged: () -> Unit = {}) {
     val container = LocalAppContainer.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
@@ -77,6 +80,10 @@ fun TeamRosterScreen(teamId: String, name: String, onBack: () -> Unit) {
     var guardians by remember { mutableStateOf<Map<String, String?>>(emptyMap()) }
     var editingJersey by remember { mutableStateOf<TeamPlayerRow?>(null) }
     var removing by remember { mutableStateOf<TeamPlayerRow?>(null) }
+    // Foto del equipo: los botones solo aparecen si el servidor dice que puedo cambiarla
+    var team by remember { mutableStateOf<TeamRef?>(null) }
+    var canEditPhoto by remember { mutableStateOf(false) }
+    var photoBusy by remember { mutableStateOf(false) }
 
     LaunchedEffect(teamId, attempt) {
         error = null
@@ -87,6 +94,12 @@ fun TeamRosterScreen(teamId: String, name: String, onBack: () -> Unit) {
         joinCode = runCatching { container.club.teamJoinCode(teamId) }.getOrNull()
         // Solo el staff del equipo los recibe (privacidad de menores); si falla, no se muestran
         guardians = runCatching { container.club.teamGuardians(teamId) }.getOrDefault(guardians)
+    }
+
+    // La foto va aparte del plantel: si falla, lo demás se muestra igual
+    LaunchedEffect(teamId, attempt) {
+        team = runCatching { container.account.team(teamId) }.getOrDefault(team)
+        canEditPhoto = runCatching { container.account.canEditTeamPhoto(teamId) }.getOrDefault(false)
     }
 
     /** Ejecuta una acción del servidor; si sale bien muestra [doneRes] y recarga el plantel. */
@@ -102,12 +115,45 @@ fun TeamRosterScreen(teamId: String, name: String, onBack: () -> Unit) {
         }
     }
 
+    /** Sube o quita la foto del equipo y avisa a las demás pantallas para que la vuelvan a pedir. */
+    fun changePhoto(doneRes: Int, block: suspend () -> Unit) {
+        scope.launch {
+            photoBusy = true
+            try {
+                block()
+                team = runCatching { container.account.team(teamId) }.getOrDefault(team)
+                onPhotoChanged()
+                photoBusy = false
+                snack.showSnackbar(resources.getString(doneRes))
+            } catch (e: Exception) {
+                photoBusy = false
+                snack.showSnackbar(e.friendlyMessage())
+            }
+        }
+    }
+
     SpScaffold(title = stringResource(R.string.roster_title, name), onBack = onBack, snackbarHostState = snack) { pad ->
         val list = roster
         when {
             error != null && list == null -> ErrorBox(error!!, onRetry = { attempt++ }, modifier = Modifier.padding(pad))
             list == null -> LoadingBox(Modifier.padding(pad))
             else -> LazyColumn(Modifier.padding(pad), contentPadding = PaddingValues(bottom = 24.dp)) {
+                if (canEditPhoto) {
+                    item {
+                        PhotoEditorRow(
+                            name = name,
+                            crestPath = team?.crestPath,
+                            hint = stringResource(R.string.team_photo_hint),
+                            hasPhoto = team?.hasOwnPhoto == true,
+                            canEdit = true,
+                            enabled = !photoBusy,
+                            onPicked = { jpeg -> changePhoto(R.string.team_photo_updated) { container.account.uploadTeamPhoto(teamId, jpeg) } },
+                            onRemove = { changePhoto(R.string.team_photo_removed) { container.account.removeTeamPhoto(teamId) } },
+                            onReadError = { scope.launch { snack.showSnackbar(resources.getString(R.string.academy_teams_no_se_pudo_leer_la)) } },
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp),
+                        )
+                    }
+                }
                 item {
                     TeamInviteCard(
                         code = joinCode,

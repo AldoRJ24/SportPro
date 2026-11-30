@@ -21,7 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material3.Button
+import com.sportpro.app.ui.components.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -45,6 +45,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.sportpro.app.ui.components.SkeletonKind
 import com.sportpro.app.R
 import com.sportpro.app.core.AppContainer
 import com.sportpro.app.core.data.Billing
@@ -151,7 +152,7 @@ fun SubscriptionScreen(academyId: String, academyName: String, required: Boolean
         onBack = if (mustChoose) null else onBack,
     ) { pad ->
         when {
-            ui.loading && ui.current == null -> LoadingBox(Modifier.padding(pad))
+            ui.loading && ui.current == null -> LoadingBox(Modifier.padding(pad), SkeletonKind.GRID)
             ui.error != null -> ErrorBox(ui.error!!, onRetry = vm::load, modifier = Modifier.padding(pad))
             else -> LazyColumn(
                 contentPadding = PaddingValues(top = pad.calculateTopPadding() + 8.dp, bottom = pad.calculateBottomPadding() + 32.dp, start = 16.dp, end = 16.dp),

@@ -22,9 +22,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import com.sportpro.app.ui.components.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import com.sportpro.app.ui.components.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.sportpro.app.ui.components.SkeletonKind
 import com.sportpro.app.R
 import com.sportpro.app.core.data.LineupDraft
 import com.sportpro.app.core.data.PitchFormation
@@ -99,7 +100,7 @@ fun LineupEditorScreen(matchId: String, side: String, onBack: () -> Unit) {
         val draft = ui.draft
         val match = ui.match
         when {
-            ui.loading && draft == null -> LoadingBox(Modifier.padding(pad))
+            ui.loading && draft == null -> LoadingBox(Modifier.padding(pad), SkeletonKind.PITCH)
             ui.error != null && draft == null -> ErrorBox(ui.error!!, onRetry = vm::load, modifier = Modifier.padding(pad))
             draft != null && match != null -> Column(
                 Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()),

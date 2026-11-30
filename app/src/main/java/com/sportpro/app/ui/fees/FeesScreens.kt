@@ -16,7 +16,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import com.sportpro.app.ui.components.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
@@ -24,7 +24,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
+import com.sportpro.app.ui.components.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -46,6 +46,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.sportpro.app.ui.components.SkeletonKind
 import com.sportpro.app.R
 import com.sportpro.app.core.data.FeeTeamPlayer
 import com.sportpro.app.core.data.FeeTeamSummary
@@ -187,7 +188,7 @@ fun TeamFeesScreen(
     val summary = ui.summary
     SpScaffold(title = stringResource(R.string.fees_team_title, name), onBack = onBack, snackbarHostState = snack) { pad ->
         when {
-            ui.loading && summary == null -> LoadingBox(Modifier.padding(pad))
+            ui.loading && summary == null -> LoadingBox(Modifier.padding(pad), SkeletonKind.GRID)
             ui.error != null && summary == null -> ErrorBox(ui.error!!, onRetry = { vm.load() }, modifier = Modifier.padding(pad))
             else -> LazyColumn(Modifier.padding(pad), contentPadding = PaddingValues(bottom = 24.dp)) {
                 item { SimulatedNotice(Modifier.padding(16.dp)) }

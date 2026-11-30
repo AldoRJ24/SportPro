@@ -228,6 +228,60 @@ Cada decisión sigue el mismo formato: el problema, lo que se decidió, por qué
 
 **Costo.** Cada celular recalcula al llegar un evento (son pocas decenas, no se nota). El MVP es un criterio simple (goles), no una calificación del rendimiento.
 
+## 22. Manos libres en vivo: la IA conversa, la app decide
+
+**Problema.** El modo por turnos (transcribir, enviar texto, esperar, leer) se sentía lento y no dejaba interrumpir.
+
+**Decisión.** La voz va directo a Gemini Live (`gemini-3.8-live`) por un WebSocket, con un permiso de un solo uso que entrega la Edge Function `voice-live-token`. El permiso lleva fijados el modelo, las instrucciones y tres acciones: `actualizar_partido`, `crear_partido` y `cancelar`. La IA solo las pide: `VoiceBrain` busca los equipos reales, dice qué falta y arma el resumen, y el servidor vuelve a validar al crear. Si el modo en vivo falla, se sigue en el modo por turnos con lo ya dicho. El resumen de partidos sigue en `gemini-3.6-flash`.
+
+**Por qué.** Responde en unos 2 segundos, se puede interrumpir y la clave nunca llega al celular. Crear exige que el resumen se haya mostrado y que la persona haya hablado después; el resumen exacto queda escrito en pantalla porque la voz puede equivocarse al leer una cifra.
+
+**Costo.** En vivo, la voz sale del celular hacia Google. En la capa gratuita, Google puede usar ese contenido para mejorar sus productos: por eso hoy solo se usa con datos simulados y la pantalla pide no decir datos de menores. Con datos reales habría que pasar a la capa de pago.
+
+## 23. Publicaciones libres: una tabla central y archivos privados
+
+**Problema.** El feed solo mostraba resúmenes de partidos. Entrenadores y administradores debían poder publicar texto, fotos o video para distintas audiencias, sin exponer a los menores.
+
+**Decisión.** La tabla `posts` reúne los resúmenes (su id es el del partido) y las publicaciones libres. Los me gusta y comentarios que ya existían apuntan a ella, así las reglas de moderación son las mismas para todo. Los archivos van al bucket **privado** `post-media` y se abren con enlaces de 1 hora que Storage solo entrega a quien puede ver la publicación. El video se comprime en el celular con Media3 antes de subirlo: se prueba la calidad original, 720p, 480p y 360p, y se usa la primera que entra en 20 MB. Con la duración se estima el peso, así que un video imposible se rechaza al instante.
+
+**Por qué.** Comprimir en el celular ahorra datos y no necesita un servidor de video. Un bucket público dejaría abierta para siempre una foto «solo para el equipo». Media3 es la biblioteca oficial de Android y maneja las diferencias entre celulares que hacerlo a mano no cubre.
+
+**Costo.** La app pesa más y comprimir un video largo toma segundos. El plan gratuito de Supabase guarda 1 GB: unos 50 videos del tamaño máximo.
+
+## 24. Push sin contenido: Google solo ve un id
+
+**Problema.** Las push deben llegar con la app cerrada, pero muchos avisos hablan de menores, pagos y documentos.
+
+**Decisión.** Firebase recibe solo el id y el tipo. El celular pide el contenido a Supabase con su sesión y dibuja la notificación. El servidor toma cada aviso una única vez (`push_claim`), así que la función no necesita un secreto: llamarla desde afuera solo adelantaría un envío que igual iba a ocurrir. La configuración se lee de `google-services.json` sin el plugin de Google: si falta, la app compila igual.
+
+**Por qué.** Los mismos permisos de la app deciden qué se muestra, y al cerrar sesión el celular deja de recibir.
+
+**Costo.** Hace una llamada extra al llegar. Si en ese momento no hay internet, la notificación no se dibuja (el aviso queda en la campana).
+
+## 25. Avisos agrupados con lógica pura
+
+**Problema.** Una lista plana con veinte «le gustó tu publicación» no se puede leer.
+
+**Decisión.** Cada aviso tiene una clave (`notificationGroupKey`); los que comparten clave y sección van en un renglón. La misma función agrupa la lista, el aviso dentro de la app y la notificación de Android. No depende de Compose ni de la red, por eso se prueba con tests.
+
+## 26. Bloquear oculta lo social, no lo deportivo
+
+**Decisión.** Un bloqueo esconde perfiles, publicaciones, historias, comentarios y menciones en ambos sentidos, y se aplica en el servidor. No esconde partidos, resúmenes ni avisos del equipo: son información que la familia necesita. La administración del club conserva la vista para poder moderar.
+
+## 27. Historias: lo único que se borra
+
+**Decisión.** Una historia deja de verse a las 24 horas. Su fila queda como registro y el archivo se borra cuando su autor publica otra, para no agotar el espacio. Lo que retiró la moderación se conserva.
+
+## 28. Actualizaciones desde GitHub, dentro de la app
+
+**Problema.** Sin Play Store, cada persona se quedaría con una versión distinta y los errores corregidos no llegarían.
+
+**Decisión.** Cada versión se publica en GitHub Releases con su APK y un `version.json`. La app lo lee al abrir: si la instalada es menor que la mínima, pide actualizar antes de seguir. Descarga el APK (retoma si se corta), comprueba huella, paquete, versión y firma, y lo instala con `PackageInstaller`. El APK se optimiza con R8 sin cambiar nombres: pasó de 50 a 14 MB.
+
+**Por qué.** GitHub es gratis y sin límite de consultas para archivos publicados. La regla (`updateNeed`) es pura y tiene tests.
+
+**Costo.** La primera instalación muestra el aviso de Play Protect. Si se pierde la firma, no se puede actualizar. La obligatoria solo aparece al abrir o tras 30 minutos fuera, para no cortar un partido en vivo.
+
 ## Antecedente
 
 `DISEÑO_TECNICO_W7.md`, en la raíz, es el diseño preliminar de la semana 7. Dos cosas cambiaron respecto a ese documento: la IA ya no recibe nombres de jugadores, sino seudónimos, y la llamada a la IA la hace el servidor en lugar de la app.

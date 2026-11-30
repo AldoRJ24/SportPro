@@ -1,5 +1,6 @@
 package com.sportpro.app.ui.summary
 import androidx.compose.ui.res.stringResource
+import com.sportpro.app.ui.components.SkeletonText
 import com.sportpro.app.R
 import com.sportpro.app.core.AppText
 
@@ -12,9 +13,8 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.LinearProgressIndicator
+import com.sportpro.app.ui.components.Button
+import com.sportpro.app.ui.components.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -42,6 +42,8 @@ import com.sportpro.app.ui.components.SpScaffold
 import com.sportpro.app.ui.navigation.LocalAppContainer
 import com.sportpro.app.ui.theme.SuccessGreen
 import com.sportpro.app.ui.theme.WarnAmber
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -91,23 +93,55 @@ class SummaryViewModel(private val container: AppContainer, private val matchId:
     fun onText(t: String) = _ui.update { it.copy(text = t) }
     fun onVisibility(v: String) = _ui.update { it.copy(visibility = v) }
 
-    // Pide el borrador a la Edge Function; si responde {"error": ...} se muestra el motivo
-    // (por ejemplo, el límite de regeneraciones).
+    /**
+     * Pide el borrador a la Edge Function; si responde {"error": ...} se muestra el motivo (por
+     * ejemplo, el límite de regeneraciones).
+     * Si se corta la conexión a mitad, el servidor igual termina y GUARDA el borrador: en vez de un
+     * error, la app sigue mirando hasta un minuto si ya apareció y lo muestra sola.
+     */
     fun generate() {
+        if (_ui.value.generating) return
         viewModelScope.launch {
             _ui.update { it.copy(generating = true) }
+            val before = _ui.value.summary?.generationCount ?: 0
+            val started = System.currentTimeMillis()
             try {
                 val raw = container.matches.generateSummary(matchId)
                 val obj = runCatching { AppJson.parseToJsonElement(raw) as? JsonObject }.getOrNull()
                 val err = (obj?.get("error") as? JsonPrimitive)?.contentOrNull
-                if (err != null) _messages.tryEmit(err)
+                if (err != null) _messages.tryEmit(err) else _messages.tryEmit(AppText.get(R.string.summary_ready))
                 load()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                _messages.tryEmit(AppText.get(R.string.summary_no_se_pudo_generar_x, e.friendlyMessage()))
+                // Falló al instante (sin internet, sin permiso): no hay nada que esperar
+                val mayBeRunning = System.currentTimeMillis() - started > 4_000
+                if (mayBeRunning && waitForDraft(before)) {
+                    _messages.tryEmit(AppText.get(R.string.summary_ready))
+                } else {
+                    _messages.tryEmit(AppText.get(R.string.summary_no_se_pudo_generar_x, e.friendlyMessage()))
+                }
             } finally {
                 _ui.update { it.copy(generating = false) }
             }
         }
+    }
+
+    /** Mira cada 2,5 s si el servidor ya guardó un borrador nuevo. Sin red, se rinde tras 4 fallos seguidos. */
+    private suspend fun waitForDraft(before: Int): Boolean {
+        var failures = 0
+        repeat(24) {
+            delay(2_500)
+            val result = runCatching { container.matches.summary(matchId) }
+            failures = if (result.isFailure) failures + 1 else 0
+            if (failures >= 4) return false
+            val s = result.getOrNull()
+            if (s != null && s.generationCount > before) {
+                _ui.update { it.copy(summary = s, text = s.finalText ?: s.aiText ?: "", visibility = s.visibility ?: it.visibility) }
+                return true
+            }
+        }
+        return false
     }
 
     fun saveEdit() {
@@ -165,7 +199,7 @@ fun SummaryScreen(matchId: String, onBack: () -> Unit) {
                 }
                 Pill(stringResource(R.string.summary_regeneraciones_restantes_x, ui.remaining.coerceAtLeast(0)), MaterialTheme.colorScheme.secondary)
             }
-            if (ui.generating || ui.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (ui.generating || ui.loading) SkeletonText(Modifier.padding(vertical = 6.dp))
             // Cupo de IA según el plan de la academia (lo calcula el servidor; se recarga tras generar)
             val quota by produceState<AiQuota?>(null, ui.summary?.aiText, ui.generating) {
                 if (!ui.generating) value = runCatching { container.subscriptions.aiQuota(matchId) }.getOrNull()

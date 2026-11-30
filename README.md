@@ -13,11 +13,15 @@ Proyecto universitario. Todo lo que aparece en la app funciona con datos reales 
 - **Partido en vivo:** registro de un evento en 3 toques, reloj compartido entre celulares, tiempo real y funcionamiento sin conexión sin duplicar eventos.
 - **Correcciones:** corregir o anular un evento con motivo; nada se borra.
 - **Resumen con IA:** al terminar, la IA redacta un borrador solo con los eventos registrados. El DT lo revisa, lo edita y lo publica.
-- **Feed:** publicaciones con me gusta y comentarios moderados.
+- **Red social:** publicaciones de texto, fotos o video con audiencia, me gusta, comentarios moderados y guardados privados; perfiles públicos y burbujas «en vivo».
 - **Mensualidades (simuladas):** el DT elige quién paga, la familia informa el pago y el administrador lo confirma.
 - **Documentos:** DNI, ficha médica, seguro y autorización de viaje en un almacenamiento privado, con aprobación del DT o el administrador.
 - **Avisos de pruebas:** las academias publican pruebas, las familias buscan con filtros e inscriben a sus hijos.
 - **Notificaciones:** en tiempo real, con ajustes por categoría; al tocarlas abren su pantalla.
+
+## Instalar y actualizar
+
+Descarga el APK de la [última versión](https://github.com/AldoRJ24/SportPro/releases/latest). La app avisa y se actualiza sola. Para publicar una versión: [docs/publicar-apk.md](docs/publicar-apk.md).
 
 ## Capturas
 
@@ -144,6 +148,12 @@ En Supabase → **SQL Editor**, ejecuta las migraciones de `supabase/migrations/
 | 015 | `20261117110000_match_challenges.sql` | Desafíos entre equipos de distintas academias |
 | 016 | `20261117120000_referee_links.sql` | QR del árbitro: registro desde una página web sin cuenta |
 | 017 | `20261117130000_lineup_flow.sql` | Alineaciones de partidos acordados: envío, plazo, autocompletado y confirmación |
+| 030 | `20261129100000_team_photos.sql` | Fotos de clubes y equipos |
+| 031 | `20261129110000_social_posts.sql` | Publicaciones libres con fotos y video, audiencias, guardados y reportes |
+| 032 | `20261129120000_public_profiles.sql` | Perfiles públicos, descripción, seguir personas y franja en vivo |
+| 033 | `20261129130000_player_bio.sql` | Descripción en la ficha del jugador |
+| 034 | `20261130100000_social_plus.sql` | Bloqueos, nombres de usuario, menciones, hashtags y avisos sociales |
+| 035 | `20261130110000_stories_push.sql` | Historias de 24 horas y notificaciones push |
 
 Las migraciones 002 a 017 se pueden volver a ejecutar sin romper nada.
 
@@ -163,7 +173,9 @@ Las migraciones 002 a 017 se pueden volver a ejecutar sin romper nada.
 | Secreto | Para qué |
 |---|---|
 | `GEMINI_API_KEY` | Clave de Google AI Studio |
-| `GEMINI_MODEL` | Opcional. Modelo a usar; por defecto `gemini-3.6-flash` |
+| `GEMINI_MODEL` | Opcional. Modelo del resumen y del modo por turnos; por defecto `gemini-3.6-flash`. No poner aquí un modelo Live |
+| `GEMINI_LIVE_MODEL` | Opcional. Modelo del modo manos libres en vivo (función `voice-live-token`); por defecto `gemini-3.8-live` |
+| `FIREBASE_SERVICE_ACCOUNT` | Opcional. Envío de push (función `send-push`). Pasos en [docs/push-firebase.md](docs/push-firebase.md) |
 
 Los valores se escriben solo en esa pantalla de Supabase. No van en el código ni en el repositorio.
 

@@ -27,7 +27,10 @@ data class TeamRef(
     @SerialName("crest_path") val crestPath: String? = null,
     @SerialName("default_format_players") val defaultFormatPlayers: Int = 7,
     @SerialName("half_minutes") val halfMinutes: Int = 25,
-)
+) {
+    /** true si la foto es propia del equipo (carpeta teams/…); false si muestra la de su club o ninguna. */
+    val hasOwnPhoto: Boolean get() = crestPath?.startsWith("teams/") == true
+}
 
 @Serializable
 data class MatchRow(
@@ -370,6 +373,14 @@ data class NotificationRow(
     val data: JsonObject = JsonObject(emptyMap()),
     @SerialName("read_at") val readAt: String? = null,
     @SerialName("created_at") val createdAt: String? = null,
+    /** Quién lo causó (me gusta, comentario, mención, seguidor). Migración 034. */
+    @SerialName("actor_id") val actorId: String? = null,
+    @SerialName("actor_name") val actorName: String? = null,
+    @SerialName("actor_photo") val actorPhoto: String? = null,
+    @SerialName("i_follow") val iFollow: Boolean = false,
+    @SerialName("can_follow") val canFollow: Boolean = false,
+    @SerialName("post_thumb") val postThumb: String? = null,
+    @SerialName("post_video") val postVideo: Boolean = false,
 ) {
     val isUnread: Boolean get() = readAt == null
     fun dataString(key: String): String? =
@@ -397,31 +408,7 @@ data class SignUpData(
     val academyCity: String? = null,
 )
 
-// ---------------- Publicaciones de Inicio (migración 006) ----------------
-
-/** Una publicación del feed = resumen IA aprobado de un partido, con autor, marcador y reacciones. */
-@Serializable
-data class FeedPost(
-    @SerialName("match_id") val matchId: String,
-    @SerialName("published_at") val publishedAt: String? = null,
-    val text: String = "",
-    val visibility: String? = null,
-    @SerialName("author_id") val authorId: String? = null,
-    @SerialName("author_name") val authorName: String = "",
-    @SerialName("author_avatar") val authorAvatar: String? = null,
-    @SerialName("academy_name") val academyName: String? = null,
-    @SerialName("home_name") val homeName: String = "",
-    @SerialName("away_name") val awayName: String = "",
-    @SerialName("home_crest") val homeCrest: String? = null,
-    @SerialName("away_crest") val awayCrest: String? = null,
-    @SerialName("home_score") val homeScore: Int = 0,
-    @SerialName("away_score") val awayScore: Int = 0,
-    val likes: Int = 0,
-    val liked: Boolean = false,
-    val comments: Int = 0,
-    @SerialName("comments_enabled") val commentsEnabled: Boolean = true,
-    @SerialName("can_moderate") val canModerate: Boolean = false,
-)
+// ---------------- Comentarios de publicaciones (migración 006). La publicación está en SocialModels.kt ----------------
 
 /** Comentario de una publicación. can_delete = es mío o soy quien modera la publicación. */
 @Serializable
@@ -430,6 +417,7 @@ data class PostComment(
     @SerialName("user_id") val userId: String,
     @SerialName("author_name") val authorName: String = "",
     @SerialName("author_avatar") val authorAvatar: String? = null,
+    @SerialName("author_username") val authorUsername: String? = null,
     val body: String = "",
     @SerialName("created_at") val createdAt: String? = null,
     @SerialName("is_mine") val isMine: Boolean = false,

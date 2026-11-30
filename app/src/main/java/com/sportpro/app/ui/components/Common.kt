@@ -1,6 +1,9 @@
 package com.sportpro.app.ui.components
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import com.sportpro.app.ui.theme.rememberHaptics
 import com.sportpro.app.R
 import com.sportpro.app.core.AppText
 
@@ -27,11 +30,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.Button
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -99,6 +100,11 @@ fun SpScaffold(
 ) {
     // Cada pantalla tiene su propio «vidrio»: su contenido es la fuente y la barra lo desenfoca
     val haze = rememberHazeState()
+    val haptics = rememberHaptics()
+    // Cada aviso (guardado, publicado, error…) llega con una microvibración
+    LaunchedEffect(snackbarHostState) {
+        snapshotFlow { snackbarHostState.currentSnackbarData }.collect { if (it != null) haptics.confirm() }
+    }
     val glass = glassStyle()
     val hairline = glassHairline()
     // En las pestañas, la barra inferior flota encima del contenido: se reserva su alto
@@ -198,12 +204,6 @@ fun SearchField(
         ),
         modifier = modifier.fillMaxWidth(),
     )
-}
-
-/** Indicador de carga centrado, para cuando la pantalla todavía no tiene datos. */
-@Composable
-fun LoadingBox(modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
 }
 
 /** Mensaje de error a pantalla completa con botón «Reintentar». */

@@ -1,5 +1,6 @@
 package com.sportpro.app.ui.creatematch
 import androidx.compose.ui.res.stringResource
+import com.sportpro.app.ui.components.SkeletonKind
 import com.sportpro.app.R
 
 import androidx.compose.foundation.layout.Arrangement
@@ -16,13 +17,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.Button
+import com.sportpro.app.ui.components.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
+import com.sportpro.app.ui.components.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -91,7 +92,7 @@ fun MatchSetupScreen(matchId: String, onBack: () -> Unit, onOpenEditor: (String)
 
     SpScaffold(title = stringResource(R.string.match_setup_convocatoria_y_alineacion), onBack = onBack, snackbarHostState = snack) { pad ->
         when {
-            ui.loading && match == null -> LoadingBox(Modifier.padding(pad))
+            ui.loading && match == null -> LoadingBox(Modifier.padding(pad), SkeletonKind.MATCH)
             ui.error != null && match == null -> ErrorBox(ui.error!!, onRetry = vm::load, modifier = Modifier.padding(pad))
             match != null -> LazyColumn(Modifier.padding(pad), contentPadding = PaddingValues(bottom = 40.dp)) {
                 if (ui.busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }

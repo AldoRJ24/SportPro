@@ -7,6 +7,7 @@ import io.github.jan.supabase.functions.Functions
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.realtime.Realtime
 import io.github.jan.supabase.storage.Storage
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * Cliente único de Supabase para toda la app.
@@ -22,7 +23,7 @@ object SupabaseProvider {
     fun avatarUrl(path: String?): String? =
         path?.takeIf { it.isNotBlank() }?.let { "${BuildConfig.SUPABASE_URL}/storage/v1/object/public/avatars/$it" }
 
-    /** URL pública de la foto de una academia (bucket «academy-logos»); sus equipos usan la misma. */
+    /** URL pública de la foto de una academia o de un equipo (ambas están en el bucket «academy-logos»). */
     fun academyLogoUrl(path: String?): String? =
         path?.takeIf { it.isNotBlank() }?.let { "${BuildConfig.SUPABASE_URL}/storage/v1/object/public/academy-logos/$it" }
 
@@ -42,7 +43,8 @@ object SupabaseProvider {
             }
             install(Postgrest)
             install(Realtime)
-            install(Storage)
+            // Un video de 20 MB con internet lento tarda más que los 2 minutos por defecto
+            install(Storage) { transferTimeout = 10.minutes }
             install(Functions)
         }
     }

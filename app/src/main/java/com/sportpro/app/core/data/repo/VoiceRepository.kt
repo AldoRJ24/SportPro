@@ -1,6 +1,7 @@
 package com.sportpro.app.core.data.repo
 
 import com.sportpro.app.core.data.AppJson
+import com.sportpro.app.core.data.VoiceLiveToken
 import com.sportpro.app.core.data.VoiceParse
 import com.sportpro.app.core.data.decodeScalar
 import io.github.jan.supabase.SupabaseClient
@@ -22,9 +23,9 @@ import kotlinx.serialization.json.put
 data class VoiceAccess(val allowed: Boolean = false, val reason: String? = null, val plan: String? = null, val remaining: Int? = null)
 
 /**
- * Modo manos libres (migración 024 + Edge Function «voice-match-parse»).
- * El celular transcribe la voz; aquí solo se manda el TEXTO para que la IA lo entienda.
- * El audio nunca sale del celular.
+ * Modo manos libres (migración 024). Dos formas:
+ *  - EN VIVO (Edge Function «voice-live-token»): la voz va directo a Gemini Live, que conversa.
+ *  - NORMAL, de respaldo («voice-match-parse»): el celular transcribe y solo se manda el TEXTO.
  */
 class VoiceRepository(private val client: SupabaseClient) {
 
@@ -44,9 +45,29 @@ class VoiceRepository(private val client: SupabaseClient) {
                 put("options", JsonArray(options.map { JsonPrimitive(it) }))
             }.toString())
             // La IA tiene 12 s en el servidor; si igual tarda, el celular sigue con su intérprete local
-            timeout { requestTimeoutMillis = 18_000 }
+            timeout {
+                requestTimeoutMillis = 18_000
+                socketTimeoutMillis = 18_000
+            }
         }
         return AppJson.decodeFromString(VoiceParse.serializer(), response.bodyAsText())
+    }
+
+    /**
+     * Permiso temporal (un solo uso, 10 min) para conversar en vivo con Gemini Live. El servidor
+     * comprueba la sesión y el plan; la clave de Gemini nunca llega al celular. [context] son los
+     * nombres de mis equipos y academias, para que los reconozca al oírlos.
+     */
+    suspend fun liveToken(context: String): VoiceLiveToken {
+        val response = client.functions.invoke(function = "voice-live-token") {
+            contentType(ContentType.Application.Json)
+            setBody(buildJsonObject { put("context", context) }.toString())
+            timeout {
+                requestTimeoutMillis = 10_000
+                socketTimeoutMillis = 10_000
+            }
+        }
+        return AppJson.decodeFromString(VoiceLiveToken.serializer(), response.bodyAsText())
     }
 
     /** Descuenta 1 uso de IA: se llama una vez, cuando el asistente creó el partido. */

@@ -11,6 +11,7 @@
     <string name="common_cancel">Cancelar</string>
     <string name="common_save">Guardar</string>
     <string name="common_open">Abrir</string>
+    <string name="common_loading">Cargando</string>
     <string name="common_loading_error">No se pudo actualizar. Desliza hacia abajo o vuelve a entrar para reintentar.</string>
 
     <!-- ===== Plantel del equipo (migración 012) ===== -->
@@ -138,17 +139,14 @@
     <string name="notif_empty_body">Aquí verás convocatorias, partidos en vivo, solicitudes, pagos y comentarios.</string>
     <string name="notif_day_today">Hoy</string>
     <string name="notif_day_yesterday">Ayer</string>
-    <string name="notif_day_unknown">Sin fecha</string>
-    <string name="notif_open_cd">Abrir</string>
-    <string name="notif_realtime_note">Las notificaciones llegan al instante mientras SportPro está abierto.</string>
     <string name="notif_settings_title">Ajustes de notificaciones</string>
     <string name="notif_settings_hint">Elige qué avisos quieres recibir. Si apagas uno, dejarás de recibirlo en todos tus dispositivos.</string>
     <string name="notif_cat_callups">Convocatorias</string>
     <string name="notif_cat_callups_desc">Cuando convocan a tu hijo, o a ti, a un partido.</string>
     <string name="notif_cat_live">Partido en vivo</string>
     <string name="notif_cat_live_desc">Cuando empieza un partido de un equipo que sigues o donde juega tu hijo.</string>
-    <string name="notif_cat_comments">Comentarios</string>
-    <string name="notif_cat_comments_desc">Comentarios en los resúmenes que publicas y avisos de moderación.</string>
+    <string name="notif_cat_comments">Social</string>
+    <string name="notif_cat_comments_desc">Me gusta, comentarios, menciones y seguidores nuevos.</string>
     <string name="notif_cat_requests">Solicitudes y documentos</string>
     <string name="notif_cat_requests_desc">Solicitudes para unirse a un equipo, vínculos familiares, invitaciones y revisión de documentos.</string>
     <string name="notif_cat_payments">Mensualidades</string>
@@ -364,14 +362,12 @@
     <string name="academy_teams_escribe_el_nombre_y_la">Escribe el nombre y la categoría del equipo.</string>
     <string name="academy_teams_equipo_creado">Equipo creado</string>
     <string name="academy_teams_x_asignado_a_x">%1$s asignado a %2$s</string>
-    <string name="academy_teams_foto_de_la_academia_actualizada">Foto de la academia actualizada en todos sus equipos</string>
-    <string name="academy_teams_foto_de_la_academia_quitada">Foto de la academia quitada</string>
+    <string name="academy_teams_foto_de_la_academia_actualizada">Foto del club actualizada</string>
+    <string name="academy_teams_foto_de_la_academia_quitada">Foto del club quitada</string>
     <string name="academy_teams_no_se_pudo_leer_la">No se pudo leer la imagen</string>
     <string name="academy_teams_equipos_x">Equipos · %1$s</string>
-    <string name="academy_teams_foto_de_la_academia">Foto de la academia</string>
-    <string name="academy_teams_se_muestra_en_la_academia">Se muestra en la academia y en todos sus equipos. Solo el administrador puede cambiarla.</string>
-    <string name="academy_teams_cambiar_foto">Cambiar foto</string>
-    <string name="academy_teams_quitar">Quitar</string>
+    <string name="academy_teams_foto_de_la_academia">Foto del club</string>
+    <string name="academy_teams_se_muestra_en_la_academia">Se muestra en el club y en los equipos que no tienen foto propia. Solo el administrador del club puede cambiarla.</string>
     <string name="academy_teams_nuevo_equipo">Nuevo equipo</string>
     <string name="academy_teams_nombre_ej_halcones">Nombre (ej. Halcones)</string>
     <string name="academy_teams_categoria_ej_sub_15">Categoría (ej. Sub-15)</string>
@@ -738,7 +734,6 @@
 
     <!-- ui/feed/PostCard.kt -->
     <string name="post_card_publico">Público</string>
-    <string name="post_card_academia">Academia</string>
     <string name="post_card_equipo">Equipo</string>
     <plurals name="post_card_likes">
         <item quantity="one">%d me gusta</item>
@@ -770,10 +765,9 @@
 
     <!-- ui/home/HomeScreen.kt -->
     <string name="home_sportpro">SportPro</string>
-    <string name="home_hola_x">Hola, %1$s</string>
     <string name="home_no_se_pudieron_cargar_las">No se pudieron cargar las publicaciones</string>
     <string name="home_aun_no_hay_publicaciones">Aún no hay publicaciones</string>
-    <string name="home_cuando_un_dt_apruebe_el">Cuando un DT apruebe el resumen con IA de un partido, aparecerá aquí.</string>
+    <string name="home_cuando_un_dt_apruebe_el">Aquí verás lo que publican los clubes y entrenadores, y los resúmenes de los partidos.</string>
 
     <!-- ui/match/EditEventDialog.kt -->
     <string name="edit_event_anular_evento">Anular evento</string>
@@ -929,7 +923,7 @@
     <string name="edit_profile_elegir_foto">Elegir foto</string>
     <string name="edit_profile_foto_quitada">Foto quitada</string>
     <string name="edit_profile_quitar_foto">Quitar foto</string>
-    <string name="edit_profile_tu_foto_la_ven_las">Tu foto la ven las personas de tus academias (entrenadores, apoderados y jugadores).</string>
+    <string name="edit_profile_tu_foto_la_ven_las">Tu foto y tu descripción se ven en tu perfil, tus publicaciones y tus comentarios.</string>
     <string name="edit_profile_por_privacidad_las_cuentas_de">Por privacidad, las cuentas de menores de edad no publican foto de perfil.</string>
     <string name="edit_profile_nombre_completo">Nombre completo</string>
     <string name="edit_profile_escribe_tu_nombre_completo">Escribe tu nombre completo</string>
@@ -1401,7 +1395,7 @@
     <string name="subs_line_billing">Forma de pago</string>
     <string name="subs_line_total">Total hoy</string>
     <string name="subs_hold_idle">Mantén presionado para pagar US$ %1$d</string>
-    <string name="subs_hold_progress">Sigue presionando… %1$d s</string>
+    <string name="subs_hold_progress">Sigue presionando… %1$s s</string>
     <string name="subs_hold_done">Pagando…</string>
     <string name="subs_paid_title">¡Listo!</string>
     <string name="subs_paid_body">%1$s ahora tiene el plan %2$s.</string>
@@ -1455,4 +1449,214 @@
     <string name="docs_source_gallery">Elegir de la galería</string>
     <string name="docs_source_pdf">Elegir un PDF</string>
     <string name="docs_no_file_chosen">No se eligió ningún archivo. Toca «Subir» para intentarlo otra vez.</string>
+
+    <string name="summary_ready">Resumen listo. Revísalo antes de publicar.</string>
+
+    <!-- ===== Manos libres en vivo (Gemini Live) ===== -->
+    <string name="voice_live_notice">En vivo: tu voz la procesa Google (Gemini). No digas datos personales de menores.</string>
+    <string name="voice_live_fallback">Se cortó el modo en vivo. Sigo contigo en el modo normal.</string>
+    <string name="voice_live_muted">Micrófono en pausa. Toca la esfera para seguir.</string>
+    <string name="voice_live_listening">Te escucho. Puedes interrumpirme cuando quieras.</string>
+    <string name="voice_live_wait_yes">Pregúntale si confirma y espera su respuesta antes de crear.</string>
+
+    <!-- ===== Foto del club y de los equipos (migración 030) ===== -->
+    <string name="photo_add">Añadir foto</string>
+    <string name="photo_change">Cambiar foto</string>
+    <string name="photo_remove">Quitar</string>
+    <string name="team_photo_hint">Foto del equipo. Es pública: usa el escudo o logo, no fotos de menores. La cambian el DT del equipo y el administrador del club.</string>
+    <string name="team_photo_updated">Foto del equipo actualizada</string>
+    <string name="team_photo_removed">Foto del equipo quitada. Se muestra la del club.</string>
+    <string name="profile_equipos_sub">Equipos, DT y fotos del club</string>
+
+    <!-- ===== Publicaciones, perfiles públicos y guardados (migraciones 031 a 033) ===== -->
+    <string name="home_choose_feed">Elegir qué publicaciones ver</string>
+    <string name="home_feed_all">Para ti</string>
+    <string name="home_feed_following">Siguiendo</string>
+    <string name="home_following_empty">Aún no hay publicaciones de quienes sigues</string>
+    <string name="home_following_empty_body">Sigue clubes, equipos y entrenadores desde Explorar o desde su perfil.</string>
+    <string name="story_live">EN VIVO</string>
+    <string name="post_create">Nueva publicación</string>
+    <string name="post_title">Publicación</string>
+    <string name="post_options">Opciones de la publicación</string>
+    <string name="post_photo">Foto de la publicación</string>
+    <string name="post_video_play">Reproducir</string>
+    <string name="post_video_sound_on">Activar el sonido</string>
+    <string name="post_video_sound_off">Quitar el sonido</string>
+    <string name="post_save">Guardar publicación</string>
+    <string name="post_unsave">Quitar de guardados</string>
+    <string name="post_saved">Guardada en tu perfil. Solo tú la ves.</string>
+    <string name="post_unsaved">Quitada de guardados</string>
+    <string name="post_edit">Editar texto</string>
+    <string name="post_edited_tag">editada</string>
+    <string name="post_edited_ok">Publicación editada</string>
+    <string name="post_delete">Eliminar publicación</string>
+    <string name="post_delete_title">¿Eliminar publicación?</string>
+    <string name="post_delete_mine">Dejará de verse para todos.</string>
+    <string name="post_delete_other">Dejará de verse para todos y se avisará a quien la publicó. Queda registrado quién la eliminó.</string>
+    <string name="post_deleted_ok">Publicación eliminada</string>
+    <string name="post_report">Reportar publicación</string>
+    <string name="post_report_removed">Publicación retirada por reportes</string>
+    <string name="post_comments_on">Activar comentarios</string>
+    <string name="post_comments_off">Desactivar comentarios</string>
+    <string name="post_gone_title">Publicación no disponible</string>
+    <string name="post_gone_body">Fue eliminada o ya no puedes verla.</string>
+    <string name="post_text_hint">¿Qué quieres compartir?</string>
+    <string name="post_add_photos">Fotos</string>
+    <string name="post_add_video">Video</string>
+    <string name="post_media_hint">Hasta 5 fotos o 1 video. Si el video pesa mucho, se baja la calidad sola (mínimo 360p). No se publica la ubicación.</string>
+    <string name="post_as">Publicar en nombre de</string>
+    <string name="post_audience">¿Quién puede verla?</string>
+    <string name="post_audience_followers">Seguidores</string>
+    <string name="post_audience_club">Club</string>
+    <string name="post_audience_public_hint">Cualquier persona con cuenta en SportPro.</string>
+    <string name="post_audience_followers_hint">Quienes te siguen a ti o al club, y las personas del club.</string>
+    <string name="post_audience_club_hint">Solo el club: administración, entrenadores, jugadores y apoderados.</string>
+    <string name="post_audience_team_hint">Solo el equipo que elijas: su staff, sus jugadores y sus apoderados.</string>
+    <string name="post_allow_comments">Permitir comentarios</string>
+    <string name="post_consent">Tengo autorización de las personas que aparecen y, si hay menores de edad, la de sus apoderados.</string>
+    <string name="post_step_preparing">Preparando…</string>
+    <string name="post_step_compressing">Ajustando la calidad del video…</string>
+    <string name="post_step_uploading">Subiendo…</string>
+    <string name="post_step_publishing">Publicando…</string>
+    <string name="post_leave_title">¿Descartar la publicación?</string>
+    <string name="post_leave_body">Se perderá lo que escribiste y elegiste.</string>
+    <string name="post_leave_uploading">Todavía se está publicando. Si sales, se cancela.</string>
+    <string name="post_leave_yes">Descartar</string>
+    <string name="post_leave_no">Seguir editando</string>
+    <string name="post_media_unreadable">No se pudo abrir ese archivo. Elige otro.</string>
+    <string name="post_video_failed">Este celular no pudo procesar el video. Prueba con otro.</string>
+    <string name="post_video_too_heavy">El video es muy pesado: ni bajándolo a 360p queda en %1$d MB. Recórtalo o elige uno más corto.</string>
+    <string name="public_profile">Perfil</string>
+    <string name="profile_count_posts">Posts</string>
+    <string name="profile_posts">Publicaciones</string>
+    <string name="profile_no_posts">Todavía no hay publicaciones que puedas ver.</string>
+    <string name="profile_no_posts_mine">Todavía no publicas nada. Toca «Nueva publicación» para empezar.</string>
+    <string name="profile_saved">Guardados</string>
+    <string name="profile_saved_videos">Videos</string>
+    <string name="profile_saved_other">Fotos y textos</string>
+    <string name="profile_saved_private">Solo tú ves lo que guardas.</string>
+    <string name="profile_no_saved">Aún no guardas nada aquí. Toca el marcador de una publicación.</string>
+    <string name="profile_club">Club</string>
+    <string name="profile_clubs">Clubes</string>
+    <string name="profile_admins">Administración del club</string>
+    <string name="profile_coaches">Entrenadores</string>
+    <string name="profile_my_club">Mi club</string>
+    <string name="profile_my_clubs">Mis clubes</string>
+    <string name="profile_my_admin">Administra mi club</string>
+    <string name="profile_my_admins">Administran mi club</string>
+    <string name="profile_player_card">Ficha de jugador</string>
+    <string name="profile_live_open">Está jugando ahora. Toca para ver el partido.</string>
+    <string name="bio_title">Descripción</string>
+    <string name="bio_hint">Cuéntale a los demás quién eres</string>
+    <string name="bio_add">Agregar una descripción</string>
+    <string name="bio_edit">Editar descripción</string>
+    <string name="bio_saved">Descripción guardada</string>
+    <string name="bio_minor_hint">Tu descripción solo la ve tu club. No escribas tu teléfono, dirección ni colegio.</string>
+
+    <!-- ===== Notificaciones agrupadas y push (migraciones 034 y 035) ===== -->
+    <string name="notif_filter_all">Todo</string>
+    <string name="notif_section_new">Nuevas</string>
+    <string name="notif_section_week">Últimos 7 días</string>
+    <string name="notif_section_month">Últimos 30 días</string>
+    <string name="notif_section_older">Anteriores</string>
+    <string name="notif_names_two">%1$s y %2$s</string>
+    <string name="notif_names_more">%1$s, %2$s y %3$d más</string>
+    <string name="notif_like_one">indicó que le gusta tu publicación.</string>
+    <string name="notif_like_many">indicaron que les gusta tu publicación.</string>
+    <string name="notif_comment_like_one">indicó que le gusta tu comentario.</string>
+    <string name="notif_comment_like_many">indicaron que les gusta tu comentario.</string>
+    <string name="notif_comment_one">comentó: «%1$s»</string>
+    <string name="notif_comment_many">comentaron tu publicación (%1$d comentarios).</string>
+    <string name="notif_comment_same">comentó %1$d veces tu publicación.</string>
+    <string name="notif_mention_post">te mencionó en una publicación.</string>
+    <string name="notif_mention_comment">te mencionó en un comentario.</string>
+    <string name="notif_follow_one">empezó a seguirte.</string>
+    <string name="notif_follow_many">empezaron a seguirte.</string>
+    <string name="notif_follow_back">Seguir</string>
+    <string name="notif_and_more">y %1$d más</string>
+    <string name="notif_group_more">%1$s (y %2$d más)</string>
+    <string name="push_channel_social">Social</string>
+    <string name="push_channel_social_desc">Me gusta, comentarios, menciones y seguidores.</string>
+    <string name="push_channel_matches">Partidos</string>
+    <string name="push_channel_matches_desc">Convocatorias, partidos en vivo, desafíos y eventos.</string>
+    <string name="push_channel_club">Club y familia</string>
+    <string name="push_channel_club_desc">Solicitudes, vínculos, documentos y avisos de pruebas.</string>
+    <string name="push_channel_payments">Pagos</string>
+    <string name="push_channel_payments_desc">Mensualidades y plan del club.</string>
+    <string name="push_public_text">Tienes un aviso nuevo. Desbloquea para verlo.</string>
+    <string name="push_watch_live">Ver en vivo</string>
+    <string name="push_reply">Responder</string>
+    <string name="push_mark_read">Marcar como leída</string>
+    <string name="push_callup_yes">Confirmar</string>
+    <string name="push_callup_no">No asistirá</string>
+    <string name="push_me">Tú</string>
+    <string name="push_comments_title">Comentarios en tu publicación</string>
+    <string name="push_primer_title">Entérate al instante</string>
+    <string name="push_primer_body">Te avisamos cuando empieza un partido, llega una convocatoria o alguien comenta lo que publicas. Puedes elegir qué recibir en Ajustes.</string>
+    <string name="push_primer_yes">Activar notificaciones</string>
+    <string name="push_primer_no">Ahora no</string>
+    <string name="push_status_on">Las notificaciones están activas en este celular. Toca para ajustar el sonido de cada tipo.</string>
+    <string name="push_status_off">Este celular no muestra las notificaciones de SportPro. Toca para activarlas.</string>
+    <string name="push_status_unconfigured">Las notificaciones con la app cerrada aún no están configuradas. Con la app abierta llegan al instante.</string>
+
+    <!-- ===== Zoom, historias, menciones, hashtags y bloqueos ===== -->
+    <string name="photo_close">Cerrar</string>
+    <string name="home_create">Crear</string>
+    <string name="story_title">Historia</string>
+    <string name="story_create">Nueva historia</string>
+    <string name="story_text_hint">Agrega un texto corto (opcional)</string>
+    <string name="story_media_hint">Una foto o un video de hasta 60 segundos. Se ve durante 24 horas.</string>
+    <string name="story_too_long">El video dura más de 60 segundos. Recórtalo o publícalo como publicación.</string>
+    <string name="story_views">%1$d vistas · %2$d me gusta</string>
+    <string name="story_viewers">Quiénes la vieron</string>
+    <string name="story_no_views">Todavía nadie la ve.</string>
+    <string name="story_delete">Eliminar historia</string>
+    <string name="story_report">Reportar historia</string>
+    <string name="tag_empty">No hay publicaciones con este hashtag que puedas ver.</string>
+    <string name="mention_unknown">No se encontró a @%1$s</string>
+    <string name="explore_people">Personas</string>
+    <string name="explore_tags">Hashtags en tendencia</string>
+    <string name="username_label">Nombre de usuario</string>
+    <string name="username_hint">Para que te mencionen: letras sin tildes, números, punto o guion bajo.</string>
+    <string name="profile_options">Opciones del perfil</string>
+    <string name="block_x">Bloquear a %1$s</string>
+    <string name="block_title">¿Bloquear a %1$s?</string>
+    <string name="block_body">Dejarán de seguirse y ninguno verá el perfil, las publicaciones, las historias ni los comentarios del otro. No se le avisa. Los partidos y los avisos del equipo siguen llegando. Puedes desbloquear desde Perfil → ☰ → Cuentas bloqueadas.</string>
+    <string name="block_yes">Bloquear</string>
+    <string name="block_undo">Desbloquear</string>
+    <string name="block_done">Cuenta bloqueada</string>
+    <string name="block_undone">Cuenta desbloqueada</string>
+    <string name="block_notice">Bloqueaste a esta persona.</string>
+    <string name="blocks_title">Cuentas bloqueadas</string>
+    <string name="blocks_empty">No bloqueaste a nadie</string>
+    <string name="blocks_empty_body">Puedes bloquear a una persona desde su perfil o desde sus publicaciones.</string>
+
+    <!-- ===== Actualizaciones dentro de la app ===== -->
+    <string name="update_menu">Buscar actualizaciones</string>
+    <string name="update_channel">Actualizaciones de la app</string>
+    <string name="update_required_title">Hay una versión nueva</string>
+    <string name="update_required_body">Para seguir usando SportPro necesitas actualizar. Tus datos y tu sesión se conservan.</string>
+    <string name="update_optional_title">Actualización disponible</string>
+    <string name="update_versions">%1$s → %2$s</string>
+    <string name="update_size">%1$.1f MB</string>
+    <string name="update_notes">Novedades</string>
+    <string name="update_now">Actualizar ahora</string>
+    <string name="update_downloading">Descargando… %1$d%%</string>
+    <string name="update_installing">Instalando… Si Android te pregunta, toca «Actualizar».</string>
+    <string name="update_permission_body">Android pide tu permiso para que SportPro pueda instalar su propia actualización. Solo se hace una vez.</string>
+    <string name="update_permission_button">Dar permiso</string>
+    <string name="update_error_download">No se pudo descargar. Revisa tu internet y vuelve a intentarlo.</string>
+    <string name="update_error_corrupt">La descarga no coincide con la versión publicada y se descartó. Inténtalo otra vez.</string>
+    <string name="update_error_cancelled">Cancelaste la instalación.</string>
+    <string name="update_error_space">No hay espacio suficiente en el celular.</string>
+    <string name="update_error_conflict">Esta versión tiene otra firma. Desinstala SportPro e instala la última desde GitHub.</string>
+    <string name="update_error_install">Android no pudo instalar la actualización.</string>
+    <string name="update_note_title">SportPro %1$s está disponible</string>
+    <string name="update_note_body">Toca para actualizar.</string>
+    <string name="update_done_title">SportPro se actualizó a la %1$s</string>
+    <string name="update_done_body">Toca para abrir la app.</string>
+    <string name="update_checking">Buscando actualizaciones…</string>
+    <string name="update_none">Tienes la última versión</string>
+    <string name="update_debug">Las actualizaciones funcionan en la app instalada desde GitHub, no en la de Android Studio.</string>
+    <string name="update_current">Versión %1$s</string>
 </resources>

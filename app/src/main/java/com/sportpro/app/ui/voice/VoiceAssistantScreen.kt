@@ -44,7 +44,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Button
+import com.sportpro.app.ui.theme.rememberHaptics
+import com.sportpro.app.ui.components.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -74,6 +75,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sportpro.app.R
@@ -102,7 +105,7 @@ fun VoiceAssistantScreen(
     val container = LocalAppContainer.current
     val context = LocalContext.current
     val ctx by session.context.collectAsStateWithLifecycle()
-    val vm: VoiceViewModel = viewModel { VoiceViewModel(container, ctx) }
+    val vm: VoiceViewModel = viewModel { VoiceViewModel(container, ctx, context.applicationContext) }
     val ui by vm.ui.collectAsStateWithLifecycle()
     val main = remember { Handler(Looper.getMainLooper()) }
     var listenAfterSpeech by remember { mutableStateOf(false) }
@@ -137,10 +140,12 @@ fun VoiceAssistantScreen(
     }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         micAllowed = ok
-        if (ok) listener.start()
+        vm.onMicAnswer(ok)
     }
+    // En vivo, el micrófono se suelta si la app pasa a segundo plano
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.onLeave() }
     LaunchedEffect(Unit) {
-        if (!micAllowed) permission.launch(Manifest.permission.RECORD_AUDIO)
+        if (micAllowed) vm.onMicAnswer(true) else permission.launch(Manifest.permission.RECORD_AUDIO)
         vm.speech.collect { s ->
             listener.stop()
             listenAfterSpeech = s.listenAfter
@@ -148,6 +153,10 @@ fun VoiceAssistantScreen(
             speaker.speak(s.text)
         }
     }
+    // Se siente cuándo te toca hablar y cuándo quedó creado
+    val haptics = rememberHaptics()
+    LaunchedEffect(ui.phase) { if (ui.phase == VoicePhase.LISTENING) haptics.select() }
+    LaunchedEffect(ui.result) { if (ui.result != null) haptics.confirm() }
     // Al terminar, se abre el partido o la lista de desafíos/propuestas (después de que lo diga)
     LaunchedEffect(ui.result, ui.phase) {
         val r = ui.result ?: return@LaunchedEffect
@@ -200,6 +209,7 @@ fun VoiceAssistantScreen(
                     onTap = {
                         when {
                             ui.phase == VoicePhase.DONE -> onBack()
+                            ui.live -> vm.onOrbLive()
                             !micAllowed -> permission.launch(Manifest.permission.RECORD_AUDIO)
                             ui.phase == VoicePhase.LISTENING -> listener.stop()
                             else -> { speaker.stop(); listener.start() }
@@ -207,11 +217,20 @@ fun VoiceAssistantScreen(
                     },
                 )
                 Text(
-                    statusText(ui.phase, micAllowed, listener.available),
+                    statusText(ui.phase, micAllowed, listener.available, ui.live),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
+                // Privacidad: en vivo la voz sale del celular, y se dice
+                if (ui.live) {
+                    Text(
+                        stringResource(R.string.voice_live_notice),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                }
                 if (ui.phase == VoicePhase.DONE && ui.result == null) {
                     Button(onClick = onBack) { Text(stringResource(R.string.voice_close)) }
                 } else {
@@ -225,8 +244,11 @@ fun VoiceAssistantScreen(
 }
 
 @Composable
-private fun statusText(phase: VoicePhase, micAllowed: Boolean, available: Boolean): String = stringResource(
+private fun statusText(phase: VoicePhase, micAllowed: Boolean, available: Boolean, live: Boolean): String = stringResource(
     when {
+        live && phase == VoicePhase.LISTENING -> R.string.voice_live_listening
+        live && phase == VoicePhase.IDLE -> R.string.voice_live_muted
+        live && phase != VoicePhase.DONE -> if (phase == VoicePhase.SPEAKING) R.string.voice_status_speaking else R.string.voice_status_thinking
         !available -> R.string.voice_status_no_recognizer
         !micAllowed -> R.string.voice_status_no_mic
         else -> when (phase) {

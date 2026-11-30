@@ -50,7 +50,7 @@ Los niños menores de 13 años no tienen cuenta: su apoderado crea su perfil.
 
 | Pestaña | Qué muestra |
 |---|---|
-| Inicio | Solo publicaciones, con me gusta y comentarios. El «+» crea un partido (solo DT y administrador) |
+| Inicio | Publicaciones con me gusta, comentarios y guardar. Arriba, las personas, clubes y equipos que sigues: en rojo y «EN VIVO» si están jugando. El «+» de arriba a la izquierda crea una publicación y el «+» de la barra de abajo, un partido (solo DT y administrador) |
 | Partidos | El DT y el administrador ven arriba el acceso a «Desafíos». Tus partidos: los de los equipos y academias que sigues, los de tus hijos, los de los equipos que diriges y tus favoritos. Tiene buscador, filtros y una estrella para marcar favoritos |
 | Explorar | Avisos de pruebas, y buscador de academias y equipos para seguirlos |
 | Calendario | Partidos por día y los jugados recientemente |
@@ -91,7 +91,7 @@ Cuando convocan a tu hijo te llega una notificación. En Perfil → «Convocator
 En **Perfil → Administración**:
 
 - **Invitar entrenador (DT):** genera un QR de un solo uso que vence en 7 días.
-- **Equipos y entrenadores:** crea equipos (nombre, categoría, edad máxima y formato), asigna a cada uno su DT y cambia la foto de la academia. Todos los equipos muestran la foto de su academia.
+- **Equipos y entrenadores:** crea equipos (nombre, categoría, edad máxima y formato), asigna a cada uno su DT y pone la foto del club y la de cada equipo. Un equipo sin foto propia muestra la del club. La foto del club solo la cambian sus administradores; la de un equipo, sus DT (en **Mis equipos → el equipo**) y los administradores del club.
 - **Mensualidades de mis equipos:** fija el monto y confirma los pagos (sección 11).
 
 ## 7. DT: plantel
@@ -165,7 +165,41 @@ Solo el DT, con el partido finalizado:
 
 Se permiten hasta 3 generaciones por partido.
 
-En cada publicación de Inicio puedes dar me gusta y comentar (hasta 500 caracteres). Quien publicó puede eliminar cualquier comentario y desactivar los comentarios.
+En cada publicación de Inicio puedes dar me gusta (también con doble toque en la foto), comentar (hasta 500 caracteres) y guardarla. Quien publicó puede eliminar cualquier comentario y desactivar los comentarios.
+
+### Publicar texto, fotos o un video (DT y administrador)
+
+1. En Inicio toca el «+» de arriba a la izquierda.
+2. Escribe el texto y elige hasta 5 fotos o 1 video. Si el video pesa mucho se baja la calidad solo (mínimo 360p); si ni así entra en 20 MB, la app te avisa.
+3. Elige quién lo verá: público, seguidores, club o un equipo.
+4. Si hay fotos o video, confirma que tienes la autorización de quienes aparecen.
+5. Pulsa «Publicar» y espera a que termine de subir.
+
+Con el menú ⋮ de tu publicación puedes editar el texto, desactivar los comentarios o eliminarla. En las de otras personas puedes reportarla.
+
+### Historias de 24 horas (DT y administrador)
+
+1. Inicio → «+» → **Historia** (o toca tu burbuja).
+2. Elige una foto o un video de hasta 60 segundos, quién la ve y publica.
+3. Para ver una: toca la burbuja con aro de colores. Toca a la derecha o izquierda para pasar, mantén presionado para pausar y desliza hacia abajo para cerrar.
+4. En la tuya ves cuántas personas la vieron y quiénes.
+
+### Ampliar una foto
+
+Pellizca con dos dedos (vuelve sola al soltar) o **mantenla presionada** para abrirla a pantalla completa: ahí puedes hacer zoom, doble toque y bajarla con el dedo para cerrar.
+
+### Menciones, hashtags y bloqueos
+
+- Escribe `@` para mencionar a alguien o `#` para un hashtag; aparecen sugerencias. Tu nombre de usuario se cambia en Editar perfil.
+- En Explorar puedes buscar personas y ver los hashtags en tendencia.
+- Para bloquear: menú ⋮ del perfil o de la publicación. Para desbloquear: Perfil → ☰ → Cuentas bloqueadas.
+
+### Perfiles y guardados
+
+- Toca la foto o el nombre de quien publica para ver su perfil; toca el nombre del club para ver el club.
+- Tu descripción se edita en Perfil → Editar perfil. La del club la edita su administrador y la del equipo, también su DT, desde su perfil público.
+- Si eres DT, en tu Perfil ves «Mi club» y quién lo administra.
+- Lo que guardas está al final de tu Perfil → Guardados, separado en «Videos» y «Fotos y textos». Solo tú lo ves.
 
 ## 11. Mensualidades
 

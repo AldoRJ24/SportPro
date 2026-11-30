@@ -20,7 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
+import com.sportpro.app.ui.components.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -66,12 +66,25 @@ fun EditProfileScreen(session: SessionViewModel, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val snack = remember { SnackbarHostState() }
     var name by rememberSaveable { mutableStateOf("") }
+    var bio by rememberSaveable { mutableStateOf<String?>(null) }   // null = todavía no se cargó
+    var username by rememberSaveable { mutableStateOf<String?>(null) }
+    var savedUsername by rememberSaveable { mutableStateOf("") }
+    var savedBio by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var preview by remember { mutableStateOf<ImageBitmap?>(null) }
     var pendingJpeg by remember { mutableStateOf<ByteArray?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     val isAdult = (ctx?.account?.age ?: 18) >= 18
     LaunchedEffect(ctx?.profile?.fullName) { if (name.isEmpty()) name = ctx?.profile?.fullName.orEmpty() }
+    LaunchedEffect(ctx?.userId) {
+        val id = ctx?.userId
+        if (username == null && id != null) {
+            runCatching { container.profiles.profile("user", id).username.orEmpty() }.onSuccess { username = it; savedUsername = it }
+        }
+        if (bio == null) {
+            runCatching { container.players.myCounts().bio.orEmpty() }.onSuccess { bio = it; savedBio = it }
+        }
+    }
     LaunchedEffect(message) { message?.let { snack.showSnackbar(it); message = null } }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
@@ -145,6 +158,33 @@ fun EditProfileScreen(session: SessionViewModel, onBack: () -> Unit) {
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
+            OutlinedTextField(
+                value = username.orEmpty(),
+                onValueChange = { v -> username = v.lowercase().filter { it in 'a'..'z' || it.isDigit() || it == '.' || it == '_' }.take(24) },
+                label = { Text(stringResource(R.string.username_label)) },
+                prefix = { Text("@") },
+                supportingText = { Text(stringResource(R.string.username_hint)) },
+                enabled = username != null,
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = bio.orEmpty(),
+                onValueChange = { bio = it.take(160) },
+                label = { Text(stringResource(R.string.bio_title)) },
+                placeholder = { Text(stringResource(R.string.bio_hint)) },
+                supportingText = { Text("${bio.orEmpty().length}/160") },
+                enabled = bio != null,
+                maxLines = 5,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (!isAdult) {
+                Text(
+                    stringResource(R.string.bio_minor_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             Button(
                 onClick = {
@@ -156,6 +196,18 @@ fun EditProfileScreen(session: SessionViewModel, onBack: () -> Unit) {
                     scope.launch {
                         try {
                             if (name.trim() != ctx?.profile?.fullName) container.account.updateMyName(name)
+                            username?.let { u ->
+                                if (u != savedUsername) {
+                                    savedUsername = container.profiles.setUsername(u)
+                                    username = savedUsername
+                                }
+                            }
+                            bio?.let { text ->
+                                if (text.trim() != savedBio) {
+                                    container.profiles.setBio("user", ctx?.userId.orEmpty(), text)
+                                    savedBio = text.trim()
+                                }
+                            }
                             pendingJpeg?.let { jpeg ->
                                 val path = container.account.uploadAvatar(jpeg)
                                 SupabaseProvider.avatarUrl(path)?.let { url -> preview?.let { AvatarCache.put(url, it) } }

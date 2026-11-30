@@ -1,5 +1,16 @@
 package com.sportpro.app.ui.navigation
 
+import com.sportpro.app.ui.profile.BlockedAccountsScreen
+import com.sportpro.app.ui.notifications.PushPermissionPrimer
+import com.sportpro.app.ui.notifications.InAppNotificationBanner
+import com.sportpro.app.ui.feed.TagScreen
+import com.sportpro.app.ui.feed.StoryViewerScreen
+import com.sportpro.app.ui.components.rememberPhotoZoomState
+import com.sportpro.app.ui.components.PhotoZoomHost
+import com.sportpro.app.ui.components.LocalPhotoZoom
+import com.sportpro.app.core.data.target
+import com.sportpro.app.core.push.PushLinks
+import com.sportpro.app.core.push.Push
 import com.sportpro.app.core.AppText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -81,12 +92,18 @@ import com.sportpro.app.ui.summary.SummaryScreen
 import com.sportpro.app.ui.subscription.SubscriptionScreen
 import com.sportpro.app.ui.voice.VoiceAssistantScreen
 import com.sportpro.app.ui.profile.PlayerProfileScreen
+import com.sportpro.app.ui.profile.PublicProfileScreen
+import com.sportpro.app.ui.feed.CreatePostScreen
+import com.sportpro.app.ui.feed.PostScreen
 import com.sportpro.app.ui.components.GoldNames
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import com.sportpro.app.ui.theme.LocalBottomBarInset
 import com.sportpro.app.ui.theme.LocalShellHaze
+import com.sportpro.app.ui.theme.liquidGlassSupported
+import com.sportpro.app.ui.theme.liquidSource
+import com.sportpro.app.ui.theme.rememberLiquidBackdrop
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 
@@ -118,7 +135,7 @@ private fun tabIcons(route: Any): Pair<Painter, Painter> = when (route) {
 }
 
 /**
- * Estructura principal: menú inferior de vidrio (estilo iOS) con el «+» del DT al centro (estilo
+ * Estructura principal: menú inferior de vidrio líquido (ver [GlassTabBar]) con el «+» del DT al centro (estilo
  * TikTok) y campana arriba a la derecha en las pestañas. El contenido ocupa toda la pantalla y
  * pasa por debajo de la barra: por eso se ve desenfocado a través de ella.
  */
@@ -135,6 +152,30 @@ fun MainShell(session: SessionViewModel) {
     val onCreate: (() -> Unit)? = if (canCreate) ({ nav.navigate(CreateMatchRoute) }) else null
     val onBell: () -> Unit = { nav.navigate(NotificationsRoute) }
     val openMatch: (String) -> Unit = { id -> nav.navigate(MatchDetailRoute(id)) }
+    val openPlayer: (String) -> Unit = { id -> nav.navigate(PlayerProfileRoute(id)) }
+    val openTag: (String) -> Unit = { tag -> nav.navigate(TagRoute(tag)) }
+    val openPost: (String) -> Unit = { id -> nav.navigate(PostRoute(id)) }
+    // Mi propio perfil es la pestaña; el de los demás (y el de clubes y equipos), la pantalla pública
+    val openProfile: (String, String) -> Unit = { kind, id ->
+        if (kind == "user" && id == ctx?.userId) nav.navigateToTab(ProfileRoute) else nav.navigate(PublicProfileRoute(kind, id))
+    }
+    // Destino de un aviso (lista, aviso dentro de la app o notificación de Android)
+    val openTarget: (NotificationTarget) -> Unit = { target ->
+        when (target) {
+            is NotificationTarget.Match -> openMatch(target.matchId)
+            NotificationTarget.Challenges -> nav.navigate(ChallengesRoute)
+            NotificationTarget.Feed -> nav.navigateToTab(HomeRoute)
+            is NotificationTarget.Post -> openPost(target.postId)
+            is NotificationTarget.User -> openProfile("user", target.userId)
+            NotificationTarget.Profile -> nav.navigateToTab(ProfileRoute)
+            NotificationTarget.MyFees -> nav.navigate(FeeStatementRoute())
+            is NotificationTarget.TeamFees -> nav.navigate(FeeStatementRoute(teamId = target.teamId, playerId = target.playerId))
+            is NotificationTarget.PlayerDocs -> nav.navigate(PlayerDocsRoute(target.playerId))
+            is NotificationTarget.Tryout -> nav.navigate(TryoutDetailRoute(target.tryoutId))
+        }
+    }
+    // Quien tiene cargo de entrenador o administrador en un club puede publicar (el servidor lo confirma al subir)
+    val canPublish = ctx?.let { c -> c.staffTeamIds.isNotEmpty() || c.roles.any { it == "adm" || it == "dt" } } == true
     // Contador de la campana (tiempo real) + invitación abierta cuando ya hay sesión iniciada
     val shellFamily: FamilyViewModel = viewModel(key = "shell-family") { FamilyViewModel(container) }
     val familyUi by shellFamily.ui.collectAsStateWithLifecycle()
@@ -153,6 +194,19 @@ fun MainShell(session: SessionViewModel) {
     // (antes había que cerrar y abrir la app para verlo). La clave es el id de la notificación más
     // reciente, así solo se recarga una vez por cada aviso nuevo.
     val newest = familyUi.notifications.firstOrNull()
+
+    // Push: este celular se registra para la cuenta abierta; y si se tocó una notificación de Android,
+    // se abre su destino en cuanto los avisos están cargados
+    LaunchedEffect(ctx?.userId) { if (ctx != null) Push.register(container.app) }
+    val pendingPush by PushLinks.pending.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingPush, familyUi.notifications) {
+        val id = pendingPush ?: return@LaunchedEffect
+        val row = familyUi.notifications.firstOrNull { it.id == id } ?: return@LaunchedEffect
+        PushLinks.clear()
+        shellFamily.markRead(id)
+        row.target()?.let(openTarget)
+    }
+    val photoZoom = rememberPhotoZoomState()
     LaunchedEffect(newest?.id) {
         if (newest != null && newest.isUnread && newest.kind == "team_join_answer") session.refreshContext()
     }
@@ -184,6 +238,8 @@ fun MainShell(session: SessionViewModel) {
 
     // Vidrio de la barra inferior: el contenido de la pantalla es la fuente que se desenfoca
     val shellHaze = rememberHazeState()
+    // Android 13+: además se graba el contenido para que la gota de agua de la barra lo refracte
+    val liquid = rememberLiquidBackdrop()
     // Alto reservado al final de las listas de las pestañas: barra + borde de gestos del sistema
     val barInset = if (showBar) TabBarHeight + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 0.dp
     val createLabel = stringResource(R.string.tab_actions_crear_partido)
@@ -192,12 +248,67 @@ fun MainShell(session: SessionViewModel) {
         LocalUnreadCount provides familyUi.unread,
         LocalShellHaze provides shellHaze,
         LocalBottomBarInset provides barInset,
+        LocalPhotoZoom provides photoZoom,
     ) {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        Box(Modifier.fillMaxSize().hazeSource(shellHaze)) {
-            NavHost(nav, startDestination = HomeRoute) {
+        Box(
+            Modifier.fillMaxSize().then(
+                when {
+                    !showBar -> Modifier
+                    liquidGlassSupported -> Modifier.liquidSource(liquid)
+                    else -> Modifier.hazeSource(shellHaze)
+                },
+            ),
+        ) {
+            NavHost(
+                nav, startDestination = HomeRoute,
+                enterTransition = { if (betweenTabs(initialState.destination, targetState.destination)) ScreenMotion.tabEnter else ScreenMotion.pushEnter },
+                exitTransition = { if (betweenTabs(initialState.destination, targetState.destination)) ScreenMotion.tabExit else ScreenMotion.pushExit },
+                popEnterTransition = { if (betweenTabs(initialState.destination, targetState.destination)) ScreenMotion.tabEnter else ScreenMotion.popEnter },
+                popExitTransition = { if (betweenTabs(initialState.destination, targetState.destination)) ScreenMotion.tabExit else ScreenMotion.popExit },
+            ) {
                 composable<HomeRoute> {
-                    HomeScreen(ctx, onOpenMatch = openMatch, onBell = onBell)
+                    HomeScreen(
+                        ctx, canPublish,
+                        onOpenMatch = openMatch, onOpenProfile = openProfile, onOpenPlayer = openPlayer,
+                        onMyProfile = { nav.navigateToTab(ProfileRoute) },
+                        onCreatePost = { nav.navigate(CreatePostRoute()) },
+                        onCreateStory = { nav.navigate(CreatePostRoute(story = true)) },
+                        onOpenStory = { kind, id -> nav.navigate(StoryRoute(kind, id)) },
+                        onOpenTag = openTag,
+                        onBell = onBell,
+                    )
+                }
+                composable<StoryRoute> { entry ->
+                    val r = entry.toRoute<StoryRoute>()
+                    StoryViewerScreen(r.kind, r.id, onClose = { nav.popBackStack<StoryRoute>(inclusive = true) }, onOpenProfile = openProfile)
+                }
+                composable<TagRoute> { entry ->
+                    TagScreen(entry.toRoute<TagRoute>().tag, onBack = { nav.popBackStack() }, onOpenPost = openPost)
+                }
+                composable<BlockedAccountsRoute> { BlockedAccountsScreen(onBack = { nav.popBackStack() }) }
+                composable<CreatePostRoute> { entry ->
+                    CreatePostScreen(
+                        userId = ctx?.userId.orEmpty(),
+                        userName = ctx?.displayName.orEmpty(),
+                        userAvatar = ctx?.profile?.avatarPath,
+                        adminTeams = ctx?.managedTeams.orEmpty().filter { it.academyId != null }
+                            .groupBy({ it.academyId!! }, { it.id to it.name }),
+                        story = entry.toRoute<CreatePostRoute>().story,
+                        onBack = { nav.popBackStack() },
+                        onPublished = { nav.popBackStack() },
+                    )
+                }
+                composable<PostRoute> { entry ->
+                    PostScreen(entry.toRoute<PostRoute>().postId, onBack = { nav.popBackStack() }, onOpenMatch = openMatch, onOpenProfile = openProfile, onOpenTag = openTag)
+                }
+                composable<PublicProfileRoute> { entry ->
+                    val r = entry.toRoute<PublicProfileRoute>()
+                    PublicProfileScreen(
+                        r.kind, r.id,
+                        onBack = { nav.popBackStack() },
+                        onOpenProfile = openProfile, onOpenPlayer = openPlayer, onOpenMatch = openMatch, onOpenPost = openPost,
+                    )
                 }
                 composable<MatchesRoute> {
                     MatchesScreen(
@@ -212,6 +323,8 @@ fun MainShell(session: SessionViewModel) {
                         onBell = onBell,
                         onFollowChanged = { matchesVm.refresh(true) },
                         onTryouts = { nav.navigate(TryoutsRoute) },
+                        onOpenProfile = openProfile,
+                        onOpenTag = openTag,
                     )
                 }
                 // ---- Avisos de pruebas: búsqueda → detalle; publicar → detalle del aviso nuevo ----
@@ -242,8 +355,11 @@ fun MainShell(session: SessionViewModel) {
                         onMenu = { nav.navigate(ProfileMenuRoute) },
                         onEditProfile = { nav.navigate(EditProfileRoute) },
                         onOpenMatch = openMatch,
-                        onOpenPlayer = { id -> nav.navigate(PlayerProfileRoute(id)) },
+                        onOpenPlayer = openPlayer,
                         onTeamRoster = { id, name -> nav.navigate(TeamRosterRoute(id, name)) },
+                        onOpenProfile = openProfile,
+                        onOpenPost = openPost,
+                        onCreatePost = { nav.navigate(CreatePostRoute()) },
                     )
                 }
                 composable<ProfileMenuRoute> {
@@ -267,6 +383,7 @@ fun MainShell(session: SessionViewModel) {
                         onCalendar = { nav.navigate(CalendarRoute) },
                         onPlans = { id, name -> nav.navigate(SubscriptionRoute(id, name)) },
                         onNotificationSettings = { nav.navigate(NotificationSettingsRoute) },
+                        onBlocked = { nav.navigate(BlockedAccountsRoute) },
                     )
                 }
                 // ---- Documentos: plantel del equipo → documentos de un jugador ----
@@ -361,19 +478,8 @@ fun MainShell(session: SessionViewModel) {
                         onOpenMatch = openMatch,
                         // Tocar una notificación abre su pantalla. El destino lo decide la función pura
                         // notificationTarget(); aquí solo se traduce a una ruta de navegación.
-                        onOpenTarget = { target ->
-                            when (target) {
-                                is NotificationTarget.Match -> openMatch(target.matchId)
-                                NotificationTarget.Challenges -> nav.navigate(ChallengesRoute)
-                                NotificationTarget.Feed -> nav.navigateToTab(HomeRoute)
-                                NotificationTarget.Profile -> nav.navigateToTab(ProfileRoute)
-                                NotificationTarget.MyFees -> nav.navigate(FeeStatementRoute())
-                                is NotificationTarget.TeamFees ->
-                                    nav.navigate(FeeStatementRoute(teamId = target.teamId, playerId = target.playerId))
-                                is NotificationTarget.PlayerDocs -> nav.navigate(PlayerDocsRoute(target.playerId))
-                                is NotificationTarget.Tryout -> nav.navigate(TryoutDetailRoute(target.tryoutId))
-                            }
-                        },
+                        onOpenTarget = openTarget,
+                        onOpenUser = { openProfile("user", it) },
                         onSettings = { nav.navigate(NotificationSettingsRoute) },
                     )
                 }
@@ -391,8 +497,8 @@ fun MainShell(session: SessionViewModel) {
                         academyName = r.name,
                         onBack = { nav.popBackStack() },
                         onInviteCoach = { nav.navigate(InvitesRoute("dt", r.academyId, r.name)) },
-                        // Nueva foto → recargar el contexto para que «Equipos que gestiono» la muestre ya
-                        onLogoChanged = { session.refreshContext() },
+                        // Nueva foto → recargar el contexto y los partidos para que la muestren ya
+                        onLogoChanged = { session.refreshContext(); matchesVm.refresh(true) },
                     )
                 }
                 composable<SummaryRoute> { entry ->
@@ -408,7 +514,11 @@ fun MainShell(session: SessionViewModel) {
                 }
                 composable<TeamRosterRoute> { entry ->
                     val r = entry.toRoute<TeamRosterRoute>()
-                    TeamRosterScreen(r.teamId, r.name, onBack = { nav.popBackStack() })
+                    TeamRosterScreen(
+                        r.teamId, r.name,
+                        onBack = { nav.popBackStack() },
+                        onPhotoChanged = { session.refreshContext(); matchesVm.refresh(true) },
+                    )
                 }
                 composable<EditProfileRoute> { EditProfileScreen(session, onBack = { nav.popBackStack() }) }
                 composable<JoinTeamRoute> { JoinTeamScreen(session, onBack = { nav.popBackStack() }) }
@@ -449,15 +559,31 @@ fun MainShell(session: SessionViewModel) {
                     )
                 },
                 haze = shellHaze,
+                backdrop = liquid,
                 // Solo quien dirige equipos (DT o admin de plataforma) ve el «+»
                 onCreate = onCreate,
                 createLabel = createLabel,
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
+        // Encima de todo: la foto ampliada y el aviso que llega mientras se usa la app
+        PhotoZoomHost(photoZoom)
+        InAppNotificationBanner(
+            newest.takeIf { destination?.hasRoute<NotificationsRoute>() != true && destination?.hasRoute<StoryRoute>() != true },
+            onOpen = { n ->
+                shellFamily.markRead(n.id)
+                n.target()?.let(openTarget)
+            },
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
     }
+    PushPermissionPrimer()
     }
 }
+
+/** ¿El cambio es de una pestaña a otra? (no hay «adelante» ni «atrás») */
+private fun betweenTabs(from: NavDestination, to: NavDestination): Boolean =
+    tabs.any { it.isCurrent(from) } && tabs.any { it.isCurrent(to) }
 
 private fun NavHostController.navigateToTab(route: Any) {
     navigate(route) {

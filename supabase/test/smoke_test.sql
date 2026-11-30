@@ -99,7 +99,17 @@ select pg_temp.as_user('a0000000-0000-0000-0000-000000000003');  -- DT
 select pg_temp.expect_eq((select count(*) from public.player_private_data)::int, 1, 'DT del equipo SÍ ve datos');
 
 -- ===== Partido: DT crea, convoca, confirma, alinea, designa operador =====
+-- Migración 021: el admin ya no crea directo un partido de un equipo que tiene DT (debe proponerlo), y
+-- el DT tampoco decide por Leones (sin DT: decide el admin). Este partido base, creado directo entre
+-- dos equipos registrados, se carga como superusuario a nombre del admin (equivale a uno creado antes
+-- de la 021): así las secciones siguientes conservan el mismo partido. El camino nuevo (propuesta que
+-- aceptan los dos lados) se prueba en la sección de la 021, al final.
 select pg_temp.as_user('a0000000-0000-0000-0000-000000000002');
+select pg_temp.expect_fail($$insert into public.matches (home_team_id, away_team_id, format_players, half_minutes) values ('c0000000-0000-0000-0000-000000000001','c0000000-0000-0000-0000-000000000002', 7, 25)$$, 'el admin no crea directo un partido de un equipo con DT (021)');
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000003');
+select pg_temp.expect_fail($$insert into public.matches (home_team_id, away_team_id, format_players, half_minutes) values ('c0000000-0000-0000-0000-000000000001','c0000000-0000-0000-0000-000000000002', 7, 25)$$, 'el DT no crea directo un partido contra un equipo por el que no decide (021)');
+select pg_temp.as_su();
+select set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-000000000002', false) is not null;
 insert into public.matches (id, home_team_id, away_team_id, format_players, half_minutes, visibility, venue)
 values ('e0000000-0000-0000-0000-000000000001','c0000000-0000-0000-0000-000000000001','c0000000-0000-0000-0000-000000000002', 7, 25, 'followers', 'Cancha 1');
 select pg_temp.as_user('a0000000-0000-0000-0000-000000000003');
@@ -367,8 +377,9 @@ select set_config('t.f4', current_setting('t.child') || '/doc-seg-1.pdf', false)
 -- Storage: solo el apoderado sube, y solo en la carpeta de su hijo
 select pg_temp.as_user('a0000000-0000-0000-0000-000000000007');
 select pg_temp.expect_fail(format($$insert into storage.objects (bucket_id, name) values ('documents', %L)$$, current_setting('t.f1')), 'extraño no sube archivos a la carpeta de un jugador');
-select pg_temp.as_user('a0000000-0000-0000-0000-000000000003');
-select pg_temp.expect_fail(format($$insert into storage.objects (bucket_id, name) values ('documents', %L)$$, current_setting('t.f1')), 'el DT no sube documentos por la familia');
+-- (Desde la 020 el staff sí puede subir: se prueba al final de esta sección)
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000004');
+select pg_temp.expect_fail(format($$insert into storage.objects (bucket_id, name) values ('documents', %L)$$, current_setting('t.f1')), 'miembro de la academia que no es staff no sube documentos');
 select pg_temp.as_user('a0000000-0000-0000-0000-000000000005');
 select pg_temp.expect_fail($$insert into storage.objects (bucket_id, name) values ('documents', 'd0000001-0000-0000-0000-000000000001/x.pdf')$$, 'apoderada no sube a la carpeta de otro niño');
 select pg_temp.expect_fail($$insert into storage.objects (bucket_id, name) values ('documents', 'carpeta-rara/x.pdf')$$, 'carpeta que no es un jugador rechazada');
@@ -447,6 +458,16 @@ update public.player_documents set expires_on = current_date - 3 where file_path
 select pg_temp.as_user('a0000000-0000-0000-0000-000000000003');
 select pg_temp.expect_eq((select missing from public.doc_team_status('c0000000-0000-0000-0000-000000000001') where player_id = current_setting('t.child')::uuid), array['insurance'], 'un seguro vencido vuelve a figurar como faltante');
 select pg_temp.expect_eq((select expired_count from public.doc_team_status('c0000000-0000-0000-0000-000000000001') where player_id = current_setting('t.child')::uuid), 1, 'DT ve el documento vencido');
+
+-- Migración 020: el DT sube un documento de SU jugador; queda aprobado por él y se avisa al apoderado
+select set_config('t.f5', current_setting('t.child') || '/doc-viaje-1.pdf', false) is not null;
+select pg_temp.expect_eq((public.doc_list(current_setting('t.child')::uuid)->>'can_upload')::boolean, true, 'el DT puede subir documentos de su jugador (020)');
+select pg_temp.expect_fail($$insert into storage.objects (bucket_id, name) values ('documents', 'd0000001-0000-0000-0000-000000000002/x.pdf')$$, 'el DT no sube documentos de un jugador de otro equipo (020)');
+insert into storage.objects (bucket_id, name) values ('documents', current_setting('t.f5'));
+select public.doc_register(current_setting('t.child')::uuid, 'travel', current_setting('t.f5'), 'application/pdf') is not null;
+select pg_temp.as_su();
+select pg_temp.expect_eq((select status || '|' || uploaded_by || '|' || reviewed_by from public.player_documents where file_path = current_setting('t.f5')), 'approved|a0000000-0000-0000-0000-000000000003|a0000000-0000-0000-0000-000000000003', 'lo que sube el DT queda aprobado a su nombre (020)');
+select pg_temp.expect_eq((select count(*) from public.notifications where kind = 'document_uploaded_by_staff' and user_id = 'a0000000-0000-0000-0000-000000000005')::int, 1, 'la apoderada recibe el aviso de lo que subió el staff (020)');
 
 -- Auditoría y rol anónimo
 select pg_temp.as_su();
@@ -703,7 +724,8 @@ select pg_temp.expect_fail($$insert into public.post_likes (match_id, user_id) v
 select pg_temp.expect_fail($$select public.add_post_comment('e0000000-0000-0000-0000-000000000001', '   ')$$, 'comentario vacío rechazado');
 select pg_temp.expect_fail($$select public.add_post_comment('e0000000-0000-0000-0000-000000000001', repeat('a', 501))$$, 'comentario de más de 500 caracteres rechazado');
 select pg_temp.expect_fail($$insert into public.post_comments (match_id, user_id, body) values ('e0000000-0000-0000-0000-000000000001', auth.uid(), 'directo')$$, 'cliente no inserta comentarios directo en la tabla');
-select set_config('t.cm1', public.add_post_comment('e0000000-0000-0000-0000-000000000001', '¡Gran partido de los chicos!')::text, false) is not null;
+-- (Desde la 022 add_post_comment devuelve un jsonb: id del comentario y si el filtro lo bloqueó)
+select set_config('t.cm1', public.add_post_comment('e0000000-0000-0000-0000-000000000001', '¡Gran partido de los chicos!')->>'id', false) is not null;
 select pg_temp.as_su();
 select pg_temp.expect_eq((select count(*) from public.notifications where kind = 'post_comment' and user_id = 'a0000000-0000-0000-0000-000000000003')::int, 1, 'quien publicó recibe el aviso del comentario');
 
@@ -962,12 +984,20 @@ select pg_temp.expect_eq((select by_staff from public.my_matches() where match_i
 
 -- 4) Desafío VENCIDO: pendiente a menos de 1 hora del partido
 select pg_temp.as_user('a0000000-0000-0000-0000-000000000003');
-select set_config('t.ch4', public.challenge_create('c0000000-0000-0000-0000-000000000001','c0000000-0000-0000-0000-000000000011', 7, 25, now() + interval '2 days')::text, false) is not null;
+-- Migración 027: a la hora del partido acordado (dentro de 2 días) los equipos ya están ocupados
+select pg_temp.expect_fail($$select public.challenge_create('c0000000-0000-0000-0000-000000000001','c0000000-0000-0000-0000-000000000011', 7, 25, now() + interval '2 days')$$, 'no se desafía a una hora en que el equipo ya juega (027)');
+select set_config('t.ch4', public.challenge_create('c0000000-0000-0000-0000-000000000001','c0000000-0000-0000-0000-000000000011', 7, 25, now() + interval '4 days')::text, false) is not null;
 select pg_temp.as_su();
 update public.match_challenges set scheduled_at = now() + interval '20 minutes' where id = current_setting('t.ch4')::uuid;
 select pg_temp.as_user('a0000000-0000-0000-0000-000000000007');
 select pg_temp.expect_fail(format($$select public.challenge_respond(%L, true)$$, current_setting('t.ch4')), 'un desafío vencido no se acepta');
 select pg_temp.expect_eq((select status from public.my_challenges() where id = current_setting('t.ch4')::uuid), 'expired', 'un pendiente fuera de plazo se muestra como vencido');
+-- Quien lo envió lo cancela. Si no, la 027 lo sigue contando como horario ocupado de los dos equipos
+-- hasta la hora del partido, y más abajo se adelanta el partido acordado justo a ese horario.
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000003');
+select public.challenge_cancel(current_setting('t.ch4')::uuid);
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000007');
+select pg_temp.expect_eq((select status from public.my_challenges() where id = current_setting('t.ch4')::uuid), 'cancelled', 'quien envió un desafío vencido lo puede cancelar');
 
 -- Ajustes de notificaciones: los desafíos son «solicitudes»
 select pg_temp.as_su();
@@ -1308,6 +1338,359 @@ select pg_temp.as_su();
 set role anon;
 select pg_temp.expect_fail($$select public.toggle_team_favorite('c0000000-0000-0000-0000-000000000001')$$, 'anon no marca favoritos');
 select pg_temp.expect_fail($$select * from public.team_guardians('c0000000-0000-0000-0000-000000000001')$$, 'anon no ve apoderados');
+reset role;
+
+-- =====================================================================
+-- PARTIDO PROPUESTO POR EL ADMINISTRADOR (migración 021). Reemplaza al camino directo:
+-- el admin (…002) propone Halcones (DT …003) vs Leones (sin DT: por ese lado decide el admin).
+-- =====================================================================
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000002');
+select set_config('t.ch21', public.challenge_create('c0000000-0000-0000-0000-000000000001','c0000000-0000-0000-0000-000000000002', 7, 25, now() + interval '10 days', 'Cancha 21', 'followers')::text, false) is not null;
+select pg_temp.expect_eq((select proposed_by_admin and not home_accepted and away_accepted and status = 'pending' from public.my_challenges() where id = current_setting('t.ch21')::uuid), true, 'la propuesta del admin espera al DT del equipo local (021)');
+select pg_temp.expect_fail(format($$select public.challenge_respond(%L, true)$$, current_setting('t.ch21')), 'el admin no acepta en lugar del DT (021)');
+select pg_temp.as_su();
+select pg_temp.expect_eq((select count(*) from public.matches where venue = 'Cancha 21')::int, 0, 'sin la aceptación del DT todavía no hay partido (021)');
+select pg_temp.expect_eq((select count(*) from public.notifications where kind = 'match_challenge' and user_id = 'a0000000-0000-0000-0000-000000000003' and data->>'challenge_id' = current_setting('t.ch21'))::int, 1, 'el DT recibe la propuesta de su academia (021)');
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000003');
+select set_config('t.m21', public.challenge_respond(current_setting('t.ch21')::uuid, true)::text, false) is not null;
+select pg_temp.as_su();
+select pg_temp.expect_eq((select created_by::text || '|' || lineup_flow from public.matches where id = current_setting('t.m21')::uuid), 'a0000000-0000-0000-0000-000000000002|true', 'al aceptar el DT se crea el partido, a nombre del admin (021)');
+
+-- =====================================================================
+-- FOTO DE EQUIPO Y DE CLUB (migración 030).
+-- Super = …001, ADM = …002, DT de Halcones = …003, seguidor = …006.
+-- =====================================================================
+-- DT de Halcones: sí en su equipo, no en otro
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000003');
+select pg_temp.expect_eq(public.can_edit_team_photo('c0000000-0000-0000-0000-000000000001'), true, 'el DT puede cambiar la foto de su equipo (030)');
+select pg_temp.expect_eq(public.can_edit_team_photo('c0000000-0000-0000-0000-000000000002'), false, 'el DT no puede cambiar la foto de otro equipo');
+insert into storage.objects (bucket_id, name) values ('academy-logos', 'teams/c0000000-0000-0000-0000-000000000001/photo-1.jpg');
+select pg_temp.expect_fail($$insert into storage.objects (bucket_id, name) values ('academy-logos', 'teams/c0000000-0000-0000-0000-000000000002/photo-1.jpg')$$, 'el DT no sube fotos a la carpeta de otro equipo');
+select pg_temp.expect_fail($$insert into storage.objects (bucket_id, name) values ('academy-logos', 'teams/no-es-un-id/photo-1.jpg')$$, 'carpeta de equipo inválida rechazada');
+select pg_temp.expect_fail($$insert into storage.objects (bucket_id, name) values ('academy-logos', 'teams/photo-1.jpg')$$, 'archivo suelto en teams rechazado');
+select public.team_set_photo('c0000000-0000-0000-0000-000000000001', 'teams/c0000000-0000-0000-0000-000000000001/photo-1.jpg');
+select pg_temp.expect_eq((select crest_path from public.teams where id = 'c0000000-0000-0000-0000-000000000001'), 'teams/c0000000-0000-0000-0000-000000000001/photo-1.jpg', 'el equipo muestra su foto propia');
+select pg_temp.expect_fail($$select public.team_set_photo('c0000000-0000-0000-0000-000000000002', null)$$, 'el DT no quita la foto de otro equipo');
+select pg_temp.expect_fail($$select public.team_set_photo('c0000000-0000-0000-0000-000000000001', 'teams/c0000000-0000-0000-0000-000000000002/photo-1.jpg')$$, 'la foto debe estar en la carpeta del propio equipo');
+with u as (update public.teams set photo_path = null where id = 'c0000000-0000-0000-0000-000000000001' returning 1)
+select pg_temp.expect_eq((select count(*) from u)::int, 0, 'el DT no edita la tabla teams directo');
+-- ADM de la academia: cualquier equipo de su club
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000002');
+insert into storage.objects (bucket_id, name) values ('academy-logos', 'teams/c0000000-0000-0000-0000-000000000002/photo-2.jpg');
+select public.team_set_photo('c0000000-0000-0000-0000-000000000002', 'teams/c0000000-0000-0000-0000-000000000002/photo-2.jpg');
+select pg_temp.expect_eq((select crest_path from public.teams where id = 'c0000000-0000-0000-0000-000000000002'), 'teams/c0000000-0000-0000-0000-000000000002/photo-2.jpg', 'el admin pone foto a un equipo de su club');
+select pg_temp.expect_fail($$update public.teams set photo_path = 'x/otra.jpg' where id = 'c0000000-0000-0000-0000-000000000002'$$, 'ni el admin usa una ruta ajena con un UPDATE directo');
+-- Foto del club: no pisa las fotos propias; al quitar la propia se vuelve a la del club
+update public.academies set crest_path = 'b0000000-0000-0000-0000-000000000001/logo.jpg' where id = 'b0000000-0000-0000-0000-000000000001';
+select pg_temp.expect_eq((select crest_path from public.teams where id = 'c0000000-0000-0000-0000-000000000002'), 'teams/c0000000-0000-0000-0000-000000000002/photo-2.jpg', 'la foto del club no pisa la del equipo');
+select public.team_set_photo('c0000000-0000-0000-0000-000000000002', null);
+select pg_temp.expect_eq((select crest_path from public.teams where id = 'c0000000-0000-0000-0000-000000000002'), 'b0000000-0000-0000-0000-000000000001/logo.jpg', 'sin foto propia, el equipo muestra la del club');
+-- Superadmin: no cambia ninguna de las dos
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000001');
+select pg_temp.expect_fail($$insert into storage.objects (bucket_id, name) values ('academy-logos', 'b0000000-0000-0000-0000-000000000001/super.jpg')$$, 'el superadmin no sube la foto del club');
+select pg_temp.expect_fail($$update public.academies set crest_path = null where id = 'b0000000-0000-0000-0000-000000000001'$$, 'el superadmin no quita la foto del club');
+select pg_temp.expect_fail($$insert into storage.objects (bucket_id, name) values ('academy-logos', 'teams/c0000000-0000-0000-0000-000000000001/super.jpg')$$, 'el superadmin no sube la foto de un equipo');
+select pg_temp.expect_fail($$update public.teams set photo_path = null where id = 'c0000000-0000-0000-0000-000000000001'$$, 'el superadmin no quita la foto de un equipo');
+-- Un seguidor tampoco
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000006');
+select pg_temp.expect_fail($$insert into storage.objects (bucket_id, name) values ('academy-logos', 'teams/c0000000-0000-0000-0000-000000000001/fan.jpg')$$, 'un seguidor no sube la foto de un equipo');
+select pg_temp.expect_fail($$select public.team_set_photo('c0000000-0000-0000-0000-000000000001', null)$$, 'un seguidor no quita la foto de un equipo');
+select pg_temp.as_su();
+select pg_temp.expect_eq((select count(*) from public.audit_log where action = 'team_photo_changed')::int, 3, 'cada cambio de foto de equipo queda en la auditoría');
+set role anon;
+select pg_temp.expect_fail($$select public.team_set_photo('c0000000-0000-0000-0000-000000000001', null)$$, 'anon no cambia fotos');
+reset role;
+
+-- =====================================================================
+-- PUBLICACIONES LIBRES Y PERFILES (migraciones 031 y 032).
+-- ADM = …002, DT de Halcones = …003, apoderada de Halcones = …005, seguidor = …006, extraño = …007.
+-- =====================================================================
+delete from public.follows where user_id in ('a0000000-0000-0000-0000-000000000006', 'a0000000-0000-0000-0000-000000000007');
+select pg_temp.expect_eq((select count(*) from public.posts where kind = 'summary' and id = match_id)::int > 0, true, 'los resúmenes aprobados tienen su publicación (031)');
+
+-- Quién publica
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000006');
+select pg_temp.expect_eq(public.can_publish_posts(), false, 'un seguidor no puede publicar (031)');
+select pg_temp.expect_fail($$select public.post_create(gen_random_uuid(), 'b0000000-0000-0000-0000-000000000001', null, 'public', 'Hola')$$, 'un seguidor no publica en nombre de un club');
+select pg_temp.expect_fail($$insert into storage.objects (bucket_id, name) values ('post-media', 'a0000000-0000-0000-0000-000000000006/x/0.jpg')$$, 'un seguidor no sube archivos de publicaciones');
+select pg_temp.expect_fail($$insert into public.posts (kind, author_id, academy_id, body) values ('text', auth.uid(), 'b0000000-0000-0000-0000-000000000001', 'x')$$, 'nadie escribe directo en posts');
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000005');
+select pg_temp.expect_eq(public.can_publish_posts(), false, 'una apoderada no puede publicar');
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000001');
+select pg_temp.expect_fail($$select public.post_create(gen_random_uuid(), 'b0000000-0000-0000-0000-000000000001', null, 'public', 'Hola')$$, 'el superadmin no publica en nombre de un club');
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000003');
+select pg_temp.expect_eq(public.can_publish_posts(), true, 'el DT puede publicar');
+select pg_temp.expect_fail($$select public.post_create(gen_random_uuid(), 'b0000000-0000-0000-0000-000000000001', null, 'public', '   ')$$, 'una publicación vacía se rechaza');
+select pg_temp.expect_fail($$select public.post_create(gen_random_uuid(), 'b0000000-0000-0000-0000-000000000001', null, 'team', 'Hola')$$, 'para el equipo hay que elegir cuál');
+select pg_temp.expect_fail($$select public.post_create(gen_random_uuid(), 'b0000000-0000-0000-0000-000000000001', 'c0000000-0000-0000-0000-000000000002', 'team', 'Hola')$$, 'el DT no publica para un equipo ajeno');
+select pg_temp.expect_fail($$select public.post_create(gen_random_uuid(), 'b0000000-0000-0000-0000-000000000001', null, 'amigos', 'Hola')$$, 'audiencia inventada rechazada');
+select pg_temp.expect_fail($$select public.post_create(gen_random_uuid(), 'b0000000-0000-0000-0000-000000000001', null, 'public', 'Son unos idiotas')$$, 'texto ofensivo rechazado');
+select pg_temp.expect_fail($$select public.post_create(gen_random_uuid(), 'b0000000-0000-0000-0000-000000000001', null, 'public', repeat('a', 2201))$$, 'texto muy largo rechazado');
+
+-- Archivos: en mi carpeta, subidos de verdad y con autorización declarada
+insert into storage.objects (bucket_id, name) values
+ ('post-media', 'a0000000-0000-0000-0000-000000000003/f0000000-0000-0000-0000-000000000001/0.jpg'),
+ ('post-media', 'a0000000-0000-0000-0000-000000000003/f0000000-0000-0000-0000-000000000002/0.mp4'),
+ ('post-media', 'a0000000-0000-0000-0000-000000000003/f0000000-0000-0000-0000-000000000002/0-thumb.jpg'),
+ ('post-media', 'a0000000-0000-0000-0000-000000000003/f0000000-0000-0000-0000-000000000009/suelto.jpg');
+select pg_temp.expect_fail($$insert into storage.objects (bucket_id, name) values ('post-media', 'a0000000-0000-0000-0000-000000000002/x/0.jpg')$$, 'no se sube a la carpeta de otra persona');
+select pg_temp.expect_fail($$select public.post_create('f0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000001', 'c0000000-0000-0000-0000-000000000001', 'team', 'Entrenamiento', '[{"kind":"image","path":"a0000000-0000-0000-0000-000000000003/f0000000-0000-0000-0000-000000000001/0.jpg"}]')$$, 'sin autorización declarada no se publican fotos');
+select pg_temp.expect_fail($$select public.post_create('f0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000001', null, 'public', 'x', '[{"kind":"image","path":"a0000000-0000-0000-0000-000000000003/f0000000-0000-0000-0000-000000000001/no-existe.jpg"}]', true, true)$$, 'no se publica un archivo que no se subió');
+select pg_temp.expect_fail($$select public.post_create('f0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000001', null, 'public', 'x', '[{"kind":"image","path":"a0000000-0000-0000-0000-000000000002/f0000000-0000-0000-0000-000000000001/0.jpg"}]', true, true)$$, 'no se publica un archivo ajeno');
+select pg_temp.expect_fail($$select public.post_create('f0000000-0000-0000-0000-000000000002', 'b0000000-0000-0000-0000-000000000001', null, 'public', 'x', '[{"kind":"video","path":"a0000000-0000-0000-0000-000000000003/f0000000-0000-0000-0000-000000000002/0.mp4"},{"kind":"image","path":"a0000000-0000-0000-0000-000000000003/f0000000-0000-0000-0000-000000000002/0-thumb.jpg"}]', true, true)$$, 'un video va solo, sin fotos');
+select public.post_create('f0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000001', 'c0000000-0000-0000-0000-000000000001', 'team', 'Solo para el equipo', '[{"kind":"image","path":"a0000000-0000-0000-0000-000000000003/f0000000-0000-0000-0000-000000000001/0.jpg","width":1080,"height":1350}]', true, true) is not null;
+select public.post_create('f0000000-0000-0000-0000-000000000002', 'b0000000-0000-0000-0000-000000000001', null, 'followers', 'Para seguidores', '[{"kind":"video","path":"a0000000-0000-0000-0000-000000000003/f0000000-0000-0000-0000-000000000002/0.mp4","thumb":"a0000000-0000-0000-0000-000000000003/f0000000-0000-0000-0000-000000000002/0-thumb.jpg","duration_ms":12000}]', true, true) is not null;
+select public.post_create('f0000000-0000-0000-0000-000000000003', 'b0000000-0000-0000-0000-000000000001', null, 'academy', 'Solo para el club') is not null;
+select pg_temp.expect_fail($$select public.post_create(gen_random_uuid(), 'b0000000-0000-0000-0000-000000000001', null, 'public', 'cuarta en un minuto')$$, 'anti-spam: máximo 3 publicaciones por minuto');
+with d as (delete from storage.objects where bucket_id = 'post-media' and name like '%/0.jpg' returning 1)
+select pg_temp.expect_eq((select count(*) from d)::int, 0, 'un archivo ya publicado no se borra');
+with d as (delete from storage.objects where bucket_id = 'post-media' and name like '%/suelto.jpg' returning 1)
+select pg_temp.expect_eq((select count(*) from d)::int, 1, 'una subida que no se publicó sí se limpia');
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000002');
+select public.post_create('f0000000-0000-0000-0000-000000000004', 'b0000000-0000-0000-0000-000000000001', null, 'public', 'Para todos') is not null;
+
+-- Quién ve qué
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000005');
+select pg_temp.expect_eq((select string_agg(right(post_id::text, 1), '' order by post_id) from public.get_posts('home', null, null, 60) where kind <> 'summary'), '1234', 'la apoderada del equipo ve las cuatro');
+select pg_temp.expect_eq((select count(*) from storage.objects where bucket_id = 'post-media')::int, 3, 'y puede abrir sus archivos');
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000006');
+select pg_temp.expect_eq((select string_agg(right(post_id::text, 1), '' order by post_id) from public.get_posts('home', null, null, 60) where kind <> 'summary'), '4', 'quien no sigue al club solo ve lo público');
+select pg_temp.expect_eq((select count(*) from storage.objects where bucket_id = 'post-media')::int, 0, 'y no abre archivos que no puede ver');
+select pg_temp.expect_eq((select count(*) from public.posts where kind <> 'summary')::int, 1, 'la lectura directa (Realtime) respeta la audiencia');
+select pg_temp.expect_fail($$select public.toggle_post_save('f0000000-0000-0000-0000-000000000001')$$, 'no se guarda lo que no se puede ver');
+select pg_temp.expect_fail($$select public.add_post_comment('f0000000-0000-0000-0000-000000000002', 'Hola')$$, 'no se comenta lo que no se puede ver');
+select pg_temp.expect_eq((public.toggle_follow('user', 'a0000000-0000-0000-0000-000000000003')->>'following')::boolean, true, 'se puede seguir a un entrenador');
+select pg_temp.expect_eq((select string_agg(right(post_id::text, 1), '' order by post_id) from public.get_posts('home', null, null, 60) where kind <> 'summary'), '24', 'al seguirlo ve sus publicaciones para seguidores, no las del club');
+select pg_temp.expect_eq((select string_agg(right(post_id::text, 1), '' order by post_id) from public.get_posts('following', null, null, 60) where kind <> 'summary'), '2', '«Siguiendo» solo trae a quienes sigue');
+select pg_temp.expect_eq((select count(*) from storage.objects where bucket_id = 'post-media')::int, 2, 'y abre solo el video y su portada');
+select pg_temp.expect_fail($$select public.toggle_follow('user', 'a0000000-0000-0000-0000-000000000006')$$, 'nadie se sigue a sí mismo');
+select pg_temp.expect_fail($$select public.toggle_follow('user', 'a0000000-0000-0000-0000-000000000005')$$, 'no se sigue a una apoderada');
+select pg_temp.as_su();
+select pg_temp.expect_eq((select count(*) from public.notifications where kind = 'profile_follow' and user_id = 'a0000000-0000-0000-0000-000000000003')::int, 1, 'el entrenador se entera de su nuevo seguidor');
+
+-- Me gusta, comentarios y guardados (privados)
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000006');
+select pg_temp.expect_eq((public.toggle_post_like('f0000000-0000-0000-0000-000000000002')->>'likes')::int, 1, 'me gusta en una publicación libre');
+select pg_temp.expect_eq(public.toggle_post_save('f0000000-0000-0000-0000-000000000002'), true, 'guardar un video');
+select pg_temp.expect_eq(public.toggle_post_save('f0000000-0000-0000-0000-000000000004'), true, 'guardar un texto');
+select pg_temp.expect_eq((select string_agg(right(post_id::text, 1), '') from public.get_posts('saved_video')), '2', 'los videos guardados van en su apartado');
+select pg_temp.expect_eq((select string_agg(right(post_id::text, 1), '') from public.get_posts('saved_other')), '4', 'las fotos y textos guardados van en otro');
+select pg_temp.expect_fail($$select * from public.post_saves$$, 'nadie lee la tabla de guardados');
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000003');
+select pg_temp.expect_eq((select count(*) from public.get_posts('saved_video'))::int, 0, 'nadie ve los guardados ajenos, ni el autor');
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000002');
+select public.add_post_comment('f0000000-0000-0000-0000-000000000002', '¡Buen video!')->>'blocked' = 'false';
+select pg_temp.as_su();
+select pg_temp.expect_eq((select data->>'post_id' from public.notifications where kind = 'post_comment' and user_id = 'a0000000-0000-0000-0000-000000000003' and data->>'post_id' = 'f0000000-0000-0000-0000-000000000002'), 'f0000000-0000-0000-0000-000000000002', 'el aviso de comentario lleva la publicación');
+
+-- Editar, comentarios y eliminar
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000002');
+select pg_temp.expect_fail($$select public.post_edit('f0000000-0000-0000-0000-000000000003', 'Cambiado')$$, 'ni el administrador edita el texto de otro');
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000003');
+select public.post_edit('f0000000-0000-0000-0000-000000000003', 'Solo para el club, corregido');
+select pg_temp.expect_eq((select text || '|' || edited from public.get_posts('one', 'f0000000-0000-0000-0000-000000000003')), 'Solo para el club, corregido|true', 'editar se muestra como editado');
+select pg_temp.expect_fail($$select public.post_edit('f0000000-0000-0000-0000-000000000003', '')$$, 'un texto no queda vacío');
+select public.set_post_comments_enabled('f0000000-0000-0000-0000-000000000003', false);
+select pg_temp.expect_fail($$select public.add_post_comment('f0000000-0000-0000-0000-000000000003', 'Hola')$$, 'con comentarios desactivados no se comenta');
+select pg_temp.expect_fail($$select public.post_delete('f0000000-0000-0000-0000-000000000004')$$, 'el DT no elimina publicaciones del administrador');
+select pg_temp.as_su();
+select pg_temp.expect_eq((select data->>'old' from public.audit_log where action = 'post_edited' and entity_id = 'f0000000-0000-0000-0000-000000000003'), 'Solo para el club', 'el texto anterior queda en la auditoría');
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000002');
+select public.post_delete('f0000000-0000-0000-0000-000000000003');
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000003');
+select pg_temp.expect_eq((select count(*) from public.get_posts('one', 'f0000000-0000-0000-0000-000000000003'))::int, 0, 'el administrador del club retira una publicación de su DT');
+select pg_temp.as_su();
+select pg_temp.expect_eq((select removed_reason from public.posts where id = 'f0000000-0000-0000-0000-000000000003'), 'moderator', 'la publicación retirada no se borra de la base');
+select pg_temp.expect_eq((select count(*) from public.notifications where kind = 'moderation_post_removed' and user_id = 'a0000000-0000-0000-0000-000000000003')::int, 1, 'y se avisa a quien la publicó');
+
+-- Reportes: con 3 personas se retira
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000002');
+select pg_temp.expect_fail($$select public.report_post('f0000000-0000-0000-0000-000000000004', 'spam')$$, 'nadie reporta lo suyo');
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000005');
+select pg_temp.expect_fail($$select public.report_post('f0000000-0000-0000-0000-000000000004', 'porque si')$$, 'motivo inventado rechazado');
+select pg_temp.expect_eq((public.report_post('f0000000-0000-0000-0000-000000000004', 'spam')->>'removed')::boolean, false, 'un reporte no retira');
+select pg_temp.expect_fail($$select public.report_post('f0000000-0000-0000-0000-000000000004', 'spam')$$, 'no se reporta dos veces');
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000006');
+select public.report_post('f0000000-0000-0000-0000-000000000004', 'spam') is not null;
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000007');
+select pg_temp.expect_eq((public.report_post('f0000000-0000-0000-0000-000000000004', 'spam')->>'removed')::boolean, true, 'con 3 reportes se retira');
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000006');
+select pg_temp.expect_eq((select count(*) from public.get_posts('saved_other'))::int, 0, 'lo retirado deja de verse en guardados');
+
+-- Perfil público
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000003');
+select set_config('t.pp', public.public_profile('user', 'a0000000-0000-0000-0000-000000000003')::text, false) is not null;
+select pg_temp.expect_eq(current_setting('t.pp')::jsonb->'admins' @> '[{"name":"Ana Admin"}]', true, 'el DT ve en su perfil quién administra su club (032)');
+select pg_temp.expect_eq(current_setting('t.pp')::jsonb->'roles'->0->>'academy', 'Academia Demo', 'y a qué club pertenece');
+select public.set_bio('user', 'a0000000-0000-0000-0000-000000000003', 'Entrenador de menores');
+select pg_temp.expect_fail($$select public.set_bio('user', 'a0000000-0000-0000-0000-000000000002', 'x')$$, 'nadie edita la descripción de otra persona');
+select pg_temp.expect_fail($$select public.set_bio('academy', 'b0000000-0000-0000-0000-000000000001', 'x')$$, 'el DT no edita la descripción del club');
+select public.set_bio('team', 'c0000000-0000-0000-0000-000000000001', 'Los Halcones de la Sub-15');
+select pg_temp.expect_fail($$select public.set_bio('team', 'c0000000-0000-0000-0000-000000000002', 'x')$$, 'ni la de un equipo ajeno');
+select pg_temp.expect_fail($$select public.set_bio('user', auth.uid(), 'soy un idiota')$$, 'descripción ofensiva rechazada');
+select pg_temp.expect_fail($$select public.set_bio('user', auth.uid(), repeat('a', 161))$$, 'descripción muy larga rechazada');
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000002');
+select public.set_bio('academy', 'b0000000-0000-0000-0000-000000000001', 'Formamos jugadores');
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000007');
+select set_config('t.pp', public.public_profile('user', 'a0000000-0000-0000-0000-000000000003')::text, false) is not null;
+select pg_temp.expect_eq(current_setting('t.pp')::jsonb->>'bio', 'Entrenador de menores', 'cualquiera ve la descripción de un entrenador');
+select pg_temp.expect_eq(current_setting('t.pp')::jsonb ?| array['email', 'phone', 'birth_date'], false, 'sin correo, teléfono ni fecha de nacimiento');
+select pg_temp.expect_eq(public.public_profile('academy', 'b0000000-0000-0000-0000-000000000001')->>'bio', 'Formamos jugadores', 'perfil público del club');
+select pg_temp.expect_eq(public.public_profile('team', 'c0000000-0000-0000-0000-000000000001')->>'bio', 'Los Halcones de la Sub-15', 'perfil público del equipo');
+select pg_temp.expect_eq(public.public_profile('user', 'a0000000-0000-0000-0000-000000000005')->'roles', '[]'::jsonb, 'de una apoderada no se publica en qué club está su hijo');
+select pg_temp.as_su();
+update public.profiles set bio = 'Mi colegio es…' where id = 'a0000000-0000-0000-0000-000000000008';
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000007');
+select set_config('t.pp', public.public_profile('user', 'a0000000-0000-0000-0000-000000000008')::text, false) is not null;
+select pg_temp.expect_eq(current_setting('t.pp')::jsonb->>'name', 'Tomas A.', 'de un menor solo sale «Nombre I.»');
+select pg_temp.expect_eq((current_setting('t.pp')::jsonb->>'photo') is null and (current_setting('t.pp')::jsonb->>'bio') is null, true, 'sin foto ni descripción para un extraño');
+select pg_temp.expect_fail($$select public.toggle_follow('user', 'a0000000-0000-0000-0000-000000000008')$$, 'no se sigue a un menor por su cuenta');
+
+-- Franja de Inicio: en vivo
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000006');
+select pg_temp.expect_eq((select live_match_id is null and has_new from public.story_bar() where kind = 'user'), true, 'a quien sigo sale en la franja, con novedad y sin partido (032)');
+select public.toggle_follow('team', 'c0000000-0000-0000-0000-000000000001') is not null;
+select pg_temp.as_su();
+select set_config('t.live', (select id::text from public.matches where home_team_id = 'c0000000-0000-0000-0000-000000000001' and status = 'finished' limit 1), false) is not null;
+alter table public.matches disable trigger user;
+update public.matches set status = 'finished' where status in ('live', 'halftime');
+update public.matches set status = 'live', visibility = 'followers' where id = current_setting('t.live')::uuid;
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000006');
+select pg_temp.expect_eq((select count(*) from public.story_bar() where live_match_id = current_setting('t.live')::uuid)::int, 2, 'equipo y entrenador salen en vivo con su partido');
+select public.toggle_follow('team', 'c0000000-0000-0000-0000-000000000001') is not null;
+select pg_temp.expect_eq((select count(*) from public.story_bar() where live_match_id is not null)::int, 0, 'sin permiso para ver el partido no aparece en vivo');
+select pg_temp.as_su();
+update public.matches set status = 'finished' where id = current_setting('t.live')::uuid;
+alter table public.matches enable trigger user;
+
+-- Cuenta eliminada: sus publicaciones se retiran
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000003');
+select pg_temp.expect_eq((public.my_profile_counts()->>'posts')::int >= 2, true, 'contador de publicaciones de mi perfil');
+select pg_temp.as_su();
+begin;
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000003');
+select public.delete_my_account();
+select pg_temp.as_su();
+select pg_temp.expect_eq((select count(*) from public.posts where author_id = 'a0000000-0000-0000-0000-000000000003' and kind <> 'summary' and deleted_at is null)::int, 0, 'al eliminar la cuenta se retiran sus publicaciones');
+rollback;
+select pg_temp.as_su();
+set role anon;
+select pg_temp.expect_fail($$select * from public.get_posts()$$, 'anon no lee publicaciones');
+select pg_temp.expect_fail($$select public.public_profile('user', 'a0000000-0000-0000-0000-000000000003')$$, 'anon no ve perfiles');
+select pg_temp.expect_fail($$select * from public.story_bar()$$, 'anon no ve la franja');
+reset role;
+
+select pg_temp.as_su();
+-- =====================================================================
+-- BLOQUEOS, MENCIONES, HASHTAGS, HISTORIAS Y PUSH (migraciones 034 y 035).
+-- ADM = …002, DT de Halcones = …003, apoderada = …005, seguidor = …006, extraño = …007, menor = …008.
+-- =====================================================================
+-- Nombres de usuario
+select pg_temp.expect_eq((select count(*) from public.profiles where username is null)::int, 0, 'toda cuenta tiene nombre de usuario (034)');
+select pg_temp.expect_eq((select username from public.profiles where id = 'a0000000-0000-0000-0000-000000000003'), 'diego.dt', 'el usuario sale del nombre');
+select pg_temp.expect_eq((select username from public.profiles where id = 'a0000000-0000-0000-0000-000000000008'), 'tomasa', 'el de un menor no lleva su apellido');
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000006');
+select pg_temp.expect_eq(public.set_username('@Fabio_FC'), 'fabio_fc', 'se puede cambiar el usuario');
+select pg_temp.expect_fail($$select public.set_username('diego.dt')$$, 'no se repite un usuario');
+select pg_temp.expect_fail($$select public.set_username('a b')$$, 'usuario con espacios rechazado');
+select pg_temp.expect_fail($$select public.set_username('idiota')$$, 'usuario ofensivo rechazado');
+
+-- Hashtags y menciones
+select pg_temp.as_su();
+update public.posts set created_at = now() - interval '2 hours' where kind <> 'summary';
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000003');
+select public.post_create('f0000000-0000-0000-0000-000000000011', 'b0000000-0000-0000-0000-000000000001', null, 'public', 'Vamos #Halcones #sub15 con @fabio_fc y @tomasa y @nadie.x') is not null;
+select public.post_create('f0000000-0000-0000-0000-000000000012', 'b0000000-0000-0000-0000-000000000001', null, 'academy', 'Interno #halcones') is not null;
+select pg_temp.as_su();
+select pg_temp.expect_eq((select string_agg(tag, ',' order by tag) from public.post_hashtags where post_id = 'f0000000-0000-0000-0000-000000000011'), 'halcones,sub15', 'los hashtags se leen del texto');
+select pg_temp.expect_eq((select count(*) from public.notifications where kind = 'mention' and user_id = 'a0000000-0000-0000-0000-000000000006' and data->>'actor_id' = 'a0000000-0000-0000-0000-000000000003')::int, 1, 'se avisa a quien se menciona, con quién lo mencionó');
+select pg_temp.expect_eq((select bool_or(body like '%Vamos%') from public.notifications where kind = 'mention'), false, 'el aviso de mención no lleva el texto');
+select pg_temp.expect_eq((select count(*) from public.notifications where kind = 'mention' and user_id = 'a0000000-0000-0000-0000-000000000008')::int, 0, 'a un menor no lo menciona alguien de otro club');
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000006');
+select pg_temp.expect_eq((select posts from public.search_tags('#halc')), 1, 'un hashtag cuenta solo lo que puedo ver');
+select pg_temp.expect_eq((select string_agg(right(post_id::text, 2), '') from public.get_posts('tag', null, null, 20, 'Halcones')), '11', 'y lista solo lo que puedo ver');
+select pg_temp.expect_eq(public.resolve_username('@diego.dt'), 'a0000000-0000-0000-0000-000000000003'::uuid, 'una mención abre el perfil');
+select pg_temp.expect_eq((select count(*) from public.search_people('diego'))::int, 1, 'se busca a un entrenador');
+select pg_temp.expect_eq((select count(*) from public.search_people('paola'))::int, 0, 'no se busca a una apoderada ajena');
+select pg_temp.expect_eq((select count(*) from public.search_people('%%'))::int, 0, 'un comodín no lista a todos');
+
+-- Me gusta: un aviso, sin repetir, y se va si lo quita antes de leerse
+select public.toggle_post_like('f0000000-0000-0000-0000-000000000011') is not null;
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000003');
+select pg_temp.expect_eq((select actor_name from public.my_notifications() where kind = 'post_like' and data->>'post_id' = 'f0000000-0000-0000-0000-000000000011'), 'Fabio Seguidor', 'el aviso dice quién dio me gusta');
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000006');
+select public.toggle_post_like('f0000000-0000-0000-0000-000000000011') is not null;
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000003');
+select pg_temp.expect_eq((select count(*) from public.my_notifications() where kind = 'post_like' and data->>'post_id' = 'f0000000-0000-0000-0000-000000000011')::int, 0, 'al quitar el me gusta se va el aviso sin leer');
+select pg_temp.expect_eq((select count(*) from public.my_notifications() n where not exists (select 1 from public.notifications x where x.id = n.id))::int, 0, 'nadie ve avisos ajenos');
+
+-- Bloqueos
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000006');
+select pg_temp.expect_eq((select count(*) from public.get_posts('home', null, null, 60) where author_id = 'a0000000-0000-0000-0000-000000000003' and kind <> 'summary')::int > 0, true, 'antes de bloquear se ve');
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000003');
+select pg_temp.expect_eq(public.toggle_block('a0000000-0000-0000-0000-000000000006'), true, 'el DT bloquea a un seguidor');
+select pg_temp.expect_fail($$select public.toggle_block(auth.uid())$$, 'nadie se bloquea a sí mismo');
+select pg_temp.expect_eq((select count(*) from public.my_blocks())::int, 1, 've a quién bloqueó');
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000006');
+select pg_temp.expect_eq((select count(*) from public.get_posts('home', null, null, 60) where author_id = 'a0000000-0000-0000-0000-000000000003' and kind <> 'summary')::int, 0, 'el bloqueado deja de ver sus publicaciones');
+select pg_temp.expect_fail($$select public.public_profile('user', 'a0000000-0000-0000-0000-000000000003')$$, 'y su perfil');
+select pg_temp.expect_fail($$select public.toggle_follow('user', 'a0000000-0000-0000-0000-000000000003')$$, 'y no puede seguirlo');
+select pg_temp.expect_eq((select count(*) from public.search_people('diego'))::int, 0, 'ni encontrarlo');
+select pg_temp.expect_fail($$select public.add_post_comment('f0000000-0000-0000-0000-000000000011', 'Hola')$$, 'ni comentarle');
+select pg_temp.expect_eq((select count(*) from public.my_blocks())::int, 0, 'no ve bloqueos ajenos');
+select pg_temp.expect_fail($$select * from public.user_blocks$$, 'nadie lee la tabla de bloqueos');
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000003');
+select pg_temp.expect_eq((public.public_profile('user', 'a0000000-0000-0000-0000-000000000006')->>'i_blocked')::boolean, true, 'quien bloquea sí abre el perfil, para desbloquear');
+select pg_temp.expect_eq(public.toggle_block('a0000000-0000-0000-0000-000000000006'), false, 'desbloquear');
+
+-- Historias
+insert into storage.objects (bucket_id, name) values ('post-media', 'a0000000-0000-0000-0000-000000000003/f0000000-0000-0000-0000-000000000021/0.jpg');
+select pg_temp.expect_fail($$select public.story_create('f0000000-0000-0000-0000-000000000021', 'b0000000-0000-0000-0000-000000000001', null, 'academy', '', 'image', 'a0000000-0000-0000-0000-000000000003/f0000000-0000-0000-0000-000000000021/0.jpg', null, 10, 10, null, false)$$, 'una historia también pide autorización (035)');
+select public.story_create('f0000000-0000-0000-0000-000000000021', 'b0000000-0000-0000-0000-000000000001', null, 'academy', 'Entrenando', 'image', 'a0000000-0000-0000-0000-000000000003/f0000000-0000-0000-0000-000000000021/0.jpg', null, 10, 10, null, true) is not null;
+select pg_temp.expect_eq((select has_story and not story_seen from public.story_bar() where kind = 'me'), true, 'mi historia sale en mi burbuja');
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000006');
+select pg_temp.expect_fail($$select public.story_create(gen_random_uuid(), 'b0000000-0000-0000-0000-000000000001', null, 'public', '', 'image', 'x', null, 1, 1, null, true)$$, 'un seguidor no publica historias');
+select pg_temp.expect_eq((select count(*) from public.get_stories('user', 'a0000000-0000-0000-0000-000000000003'))::int, 0, 'fuera del club no se ve una historia del club');
+select pg_temp.expect_eq((select count(*) from storage.objects where bucket_id = 'post-media' and name like '%021/0.jpg')::int, 0, 'ni su archivo');
+select pg_temp.expect_fail($$select public.story_seen('f0000000-0000-0000-0000-000000000021')$$, 'ni se marca como vista');
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000005');
+select pg_temp.expect_eq((select count(*) from public.get_stories('user', 'a0000000-0000-0000-0000-000000000003'))::int, 1, 'la familia del club la ve');
+select public.story_seen('f0000000-0000-0000-0000-000000000021', true);
+select pg_temp.expect_eq((select count(*) from public.story_viewers('f0000000-0000-0000-0000-000000000021'))::int, 0, 'quien la ve no sabe quién más la vio');
+select pg_temp.expect_fail($$select public.story_delete('f0000000-0000-0000-0000-000000000021')$$, 'ni la elimina');
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000003');
+select pg_temp.expect_eq((select name || '|' || liked from public.story_viewers('f0000000-0000-0000-0000-000000000021')), 'Paola Apoderada|true', 'el autor ve quién la vio y si le gustó');
+with d as (delete from storage.objects where bucket_id = 'post-media' and name like '%021/0.jpg' returning 1)
+select pg_temp.expect_eq((select count(*) from d)::int, 0, 'el archivo de una historia vigente no se borra');
+select pg_temp.as_su();
+update public.stories set expires_at = now() - interval '1 minute' where id = 'f0000000-0000-0000-0000-000000000021';
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000005');
+select pg_temp.expect_eq((select count(*) from public.get_stories('user', 'a0000000-0000-0000-0000-000000000003'))::int, 0, 'a las 24 horas deja de verse');
+select pg_temp.expect_eq((select count(*) from public.purge_my_stories())::int, 0, 'nadie limpia historias ajenas');
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000003');
+select pg_temp.expect_eq((select count(*) from public.purge_my_stories())::int, 1, 'el autor recibe qué archivo limpiar');
+with d as (delete from storage.objects where bucket_id = 'post-media' and name like '%021/0.jpg' returning 1)
+select pg_temp.expect_eq((select count(*) from d)::int, 1, 'y entonces sí se borra el archivo vencido');
+
+-- Push
+select public.register_push_token('token-de-prueba-1234567890');
+select pg_temp.expect_fail($$select * from public.device_tokens$$, 'nadie lee los tokens');
+select pg_temp.expect_fail($$select * from public.push_claim(gen_random_uuid())$$, 'la app no puede pedir tokens');
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000006');
+select public.unregister_push_token('token-de-prueba-1234567890');
+select pg_temp.as_su();
+select pg_temp.expect_eq((select count(*) from public.device_tokens)::int, 1, 'nadie quita el celular de otra persona');
+insert into public.notifications (id, user_id, kind, title) values ('f0000000-0000-0000-0000-000000000031', 'a0000000-0000-0000-0000-000000000003', 'callup', 'Prueba');
+select pg_temp.expect_eq((select count(*) from public.push_claim('f0000000-0000-0000-0000-000000000031'))::int, 1, 'el servidor toma el aviso y su celular');
+select pg_temp.expect_eq((select count(*) from public.push_claim('f0000000-0000-0000-0000-000000000031'))::int, 0, 'cada aviso se envía una sola vez');
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000006');
+select public.register_push_token('token-de-prueba-1234567890');
+select pg_temp.as_su();
+select pg_temp.expect_eq((select user_id from public.device_tokens), 'a0000000-0000-0000-0000-000000000006'::uuid, 'al entrar con otra cuenta el celular cambia de dueño');
+set role anon;
+select pg_temp.expect_fail($$select * from public.push_claim(gen_random_uuid())$$, 'anon no pide tokens');
+select pg_temp.expect_fail($$select * from public.get_stories('user', gen_random_uuid())$$, 'anon no ve historias');
+select pg_temp.expect_fail($$select * from public.search_people('diego')$$, 'anon no busca personas');
 reset role;
 
 select pg_temp.as_su();

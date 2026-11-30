@@ -12,7 +12,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Switch
+import com.sportpro.app.ui.components.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -106,6 +106,7 @@ fun NotificationSettingsScreen(onBack: () -> Unit) {
             ui.loading && ui.prefs.isEmpty() -> LoadingBox(Modifier.padding(pad))
             ui.error != null && ui.prefs.isEmpty() -> ErrorBox(ui.error!!, onRetry = vm::load, modifier = Modifier.padding(pad))
             else -> LazyColumn(Modifier.padding(pad), contentPadding = PaddingValues(bottom = 24.dp)) {
+                item { PushStatusCard() }
                 item {
                     Text(
                         stringResource(R.string.notif_settings_hint),

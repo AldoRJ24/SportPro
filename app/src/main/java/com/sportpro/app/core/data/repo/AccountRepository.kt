@@ -89,11 +89,18 @@ class AccountRepository(private val client: SupabaseClient) {
         runCatching { client.auth.signOut(io.github.jan.supabase.auth.SignOutScope.LOCAL) }
     }
 
-    suspend fun notifications(): List<NotificationRow> =
-        client.from("notifications").select(Columns.raw("id,kind,title,body,data,read_at,created_at")) {
-            order("created_at", Order.DESCENDING)
-            limit(50)
-        }.decodeRows()
+    /** Mis avisos con quién los causó y la miniatura de la publicación (migración 034). */
+    suspend fun notifications(limit: Int = 80): List<NotificationRow> =
+        client.postgrest.rpc("my_notifications", buildJsonObject { put("p_limit", limit) }).decodeRows()
+
+    /** Este celular recibe las push de mi cuenta. */
+    suspend fun registerPush(token: String) {
+        client.postgrest.rpc("register_push_token", buildJsonObject { put("p_token", token) })
+    }
+
+    suspend fun unregisterPush(token: String) {
+        client.postgrest.rpc("unregister_push_token", buildJsonObject { put("p_token", token) })
+    }
 
     // ---- Ajustes de notificaciones (migración 010) ----
 
@@ -211,9 +218,8 @@ class AccountRepository(private val client: SupabaseClient) {
     /**
      * FOTO DE LA ACADEMIA: sube el JPEG al bucket «academy-logos» en la carpeta de la academia y
      * guarda la ruta en academies.crest_path. En el servidor:
-     * - Storage solo deja escribir en esa carpeta al ADMINISTRADOR de la academia (o al superadmin);
-     * - un trigger copia la misma ruta a todos los equipos de la academia (teams.crest_path),
-     *   así cada equipo muestra la foto de su academia y nadie puede ponerle otra a mano.
+     * - Storage solo deja escribir en esa carpeta al ADMINISTRADOR de la academia (migración 030);
+     * - un trigger copia la misma ruta a los equipos que no tienen foto propia (teams.crest_path).
      */
     suspend fun uploadAcademyLogo(academyId: String, jpeg: ByteArray): String {
         val path = "$academyId/logo-${System.currentTimeMillis()}.jpg"
@@ -222,11 +228,42 @@ class AccountRepository(private val client: SupabaseClient) {
         return path
     }
 
-    // Quitar la foto: la academia y sus equipos vuelven a mostrar las iniciales.
+    // Quitar la foto: la academia y los equipos sin foto propia vuelven a mostrar las iniciales.
     suspend fun removeAcademyLogo(academyId: String) {
         client.from("academies").update(buildJsonObject { put("crest_path", null as String?) }) {
             filter { eq("id", academyId) }
         }
+    }
+
+    // ---------- Foto propia del equipo (migración 030) ----------
+    suspend fun team(teamId: String): TeamRef? =
+        client.from("teams").select(Columns.raw("id,name,category,academy_id,crest_path,default_format_players,half_minutes")) {
+            filter { eq("id", teamId) }
+        }.decodeRows<TeamRef>().firstOrNull()
+
+    /** ¿Puedo cambiar la foto de este equipo? Solo el admin de su club o un DT asignado a él. */
+    suspend fun canEditTeamPhoto(teamId: String): Boolean =
+        client.postgrest.rpc("can_edit_team_photo", buildJsonObject { put("p_team", teamId) }).decodeScalar()
+
+    /**
+     * FOTO DEL EQUIPO: sube el JPEG a teams/{id del equipo}/ y la registra con team_set_photo
+     * (el DT no puede escribir en la tabla teams). El servidor valida permiso y carpeta, y guarda
+     * la ruta anterior en la auditoría.
+     */
+    suspend fun uploadTeamPhoto(teamId: String, jpeg: ByteArray) {
+        val path = "teams/$teamId/photo-${System.currentTimeMillis()}.jpg"
+        client.storage.from("academy-logos").upload(path, jpeg) { upsert = false }
+        setTeamPhoto(teamId, path)
+    }
+
+    // Quitar la foto propia: el equipo vuelve a mostrar la de su club.
+    suspend fun removeTeamPhoto(teamId: String) = setTeamPhoto(teamId, null)
+
+    private suspend fun setTeamPhoto(teamId: String, path: String?) {
+        client.postgrest.rpc("team_set_photo", buildJsonObject {
+            put("p_team", teamId)
+            put("p_path", path)
+        })
     }
 
     // Gestión del ADMIN de la academia: listar y crear equipos, asignar o quitar DT.

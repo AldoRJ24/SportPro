@@ -51,6 +51,9 @@ class AuthRepository(private val client: SupabaseClient) {
         return client.auth.currentSessionOrNull() == null
     }
 
+    /** Espera a que se recupere la sesión guardada (al despertar la app por una push). */
+    suspend fun awaitReady() = client.auth.awaitInitialization()
+
     suspend fun signOut() {
         client.auth.signOut()
     }

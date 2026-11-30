@@ -1,23 +1,17 @@
 package com.sportpro.app.ui.admin
 
 import androidx.compose.ui.res.stringResource
+import com.sportpro.app.ui.components.SkeletonRows
 import com.sportpro.app.R
 import com.sportpro.app.core.AppText
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.platform.LocalContext
 import com.sportpro.app.core.data.AcademyRef
 import com.sportpro.app.ui.components.TeamCrest
-import com.sportpro.app.ui.components.prepareAvatarJpeg
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import com.sportpro.app.ui.components.PhotoButtons
+import com.sportpro.app.ui.components.PhotoEditorRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,14 +22,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
+import com.sportpro.app.ui.components.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
+import com.sportpro.app.ui.components.FilterChip
 import androidx.compose.material3.InputChip
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -155,9 +148,22 @@ class AcademyTeamsViewModel(private val container: AppContainer, private val aca
         _messages.tryEmit(AppText.get(R.string.academy_teams_foto_de_la_academia_quitada))
         onChanged()
     }
+
+    // Foto propia de un equipo del club (también la puede cambiar su DT desde el plantel).
+    fun setTeamPhoto(team: TeamRef, jpeg: ByteArray, onChanged: () -> Unit) = act {
+        container.account.uploadTeamPhoto(team.id, jpeg)
+        _messages.tryEmit(AppText.get(R.string.team_photo_updated))
+        onChanged()
+    }
+
+    fun removeTeamPhoto(team: TeamRef, onChanged: () -> Unit) = act {
+        container.account.removeTeamPhoto(team.id)
+        _messages.tryEmit(AppText.get(R.string.team_photo_removed))
+        onChanged()
+    }
 }
 
-/** ADM: foto de la academia, crea equipos de su academia y les asigna DT (los DT llegan por invitación QR). */
+/** ADM: foto del club y de cada equipo, crea equipos y les asigna DT (los DT llegan por invitación QR). */
 @Composable
 fun AcademyTeamsScreen(
     academyId: String,
@@ -175,44 +181,26 @@ fun AcademyTeamsScreen(
     var category by remember { mutableStateOf("") }
     var maxAge by remember { mutableStateOf("") }
     var format by remember { mutableStateOf(7) }
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    // Galería del sistema → recorte cuadrado 512 px → subir como foto de la academia
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
-        if (uri != null) {
-            scope.launch {
-                val jpeg = runCatching { withContext(Dispatchers.Default) { prepareAvatarJpeg(context, uri) } }.getOrNull()
-                if (jpeg == null) snack.showSnackbar(AppText.get(R.string.academy_teams_no_se_pudo_leer_la)) else vm.setLogo(jpeg, onLogoChanged)
-            }
-        }
-    }
+    // La imagen elegida no se pudo abrir
+    val onReadError: () -> Unit = { scope.launch { snack.showSnackbar(AppText.get(R.string.academy_teams_no_se_pudo_leer_la)) } }
 
     SpScaffold(title = stringResource(R.string.academy_teams_equipos_x, academyName), onBack = onBack, snackbarHostState = snack) { pad ->
         LazyColumn(Modifier.padding(pad), contentPadding = PaddingValues(bottom = 32.dp)) {
-            // Mientras llegan los equipos se muestra una barra de progreso (antes la pantalla parecía vacía)
-            if (ui.loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             item { SectionHeader(stringResource(R.string.academy_teams_foto_de_la_academia)) }
             item {
-                Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TeamCrest(ui.academy?.name ?: academyName, ui.academy?.crestPath, size = 72.dp)
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            stringResource(R.string.academy_teams_se_muestra_en_la_academia),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            OutlinedButton(
-                                onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                                enabled = !ui.busy,
-                            ) { Text(stringResource(R.string.academy_teams_cambiar_foto)) }
-                            if (ui.academy?.crestPath != null) {
-                                TextButton(onClick = { vm.removeLogo(onLogoChanged) }, enabled = !ui.busy) { Text(stringResource(R.string.academy_teams_quitar)) }
-                            }
-                        }
-                    }
-                }
+                PhotoEditorRow(
+                    name = ui.academy?.name ?: academyName,
+                    crestPath = ui.academy?.crestPath,
+                    hint = stringResource(R.string.academy_teams_se_muestra_en_la_academia),
+                    hasPhoto = ui.academy?.crestPath != null,
+                    canEdit = true, // a esta pantalla solo llega el administrador del club
+                    enabled = !ui.busy,
+                    onPicked = { vm.setLogo(it, onLogoChanged) },
+                    onRemove = { vm.removeLogo(onLogoChanged) },
+                    onReadError = onReadError,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
             }
             item { SectionHeader(stringResource(R.string.academy_teams_nuevo_equipo)) }
             item {
@@ -241,6 +229,8 @@ fun AcademyTeamsScreen(
                 }
             }
             item { SectionHeader(stringResource(R.string.academy_teams_equipos_y_su_dt)) }
+            // Mientras llegan los equipos se muestran sus siluetas (antes la pantalla parecía vacía)
+            if (ui.loading) item { SkeletonRows(4) }
             if (!ui.loading && ui.teams.isEmpty()) item { EmptyState(stringResource(R.string.academy_teams_sin_equipos), stringResource(R.string.academy_teams_crea_el_primer_equipo_de)) }
             items(ui.teams, key = { it.id }) { team ->
                 val staff = ui.staff.filter { it.teamId == team.id }
@@ -250,10 +240,18 @@ fun AcademyTeamsScreen(
                 ) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            TeamCrest(team.name, team.crestPath, size = 36.dp)
+                            TeamCrest(team.name, team.crestPath, size = 44.dp)
                             Spacer(Modifier.width(10.dp))
                             Text("${team.name} · ${team.category ?: ""}", style = MaterialTheme.typography.titleSmall)
                         }
+                        // Foto propia del equipo; si no tiene, se ve la del club
+                        PhotoButtons(
+                            hasPhoto = team.hasOwnPhoto,
+                            enabled = !ui.busy,
+                            onPicked = { vm.setTeamPhoto(team, it, onLogoChanged) },
+                            onRemove = { vm.removeTeamPhoto(team, onLogoChanged) },
+                            onReadError = onReadError,
+                        )
                         Text(
                             stringResource(R.string.academy_teams_formato_x_vs_x_x, team.defaultFormatPlayers, team.defaultFormatPlayers, team.halfMinutes),
                             style = MaterialTheme.typography.bodySmall,

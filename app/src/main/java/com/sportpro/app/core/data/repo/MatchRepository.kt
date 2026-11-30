@@ -417,7 +417,12 @@ class MatchRepository(private val client: SupabaseClient) {
             setBody(buildJsonObject { put("match_id", matchId) }.toString())
             // La IA suele tardar más que los 10 s que el cliente espera por defecto; si se corta
             // antes, la app lo confundía con «sin conexión». Solo esta llamada espera hasta 90 s.
-            timeout { requestTimeoutMillis = SUMMARY_TIMEOUT_MS }
+            // OJO: además hay un límite de LECTURA (10 s por defecto en OkHttp) que cortaba la espera
+            // aunque este fuera de 90 s: el servidor terminaba y guardaba, pero aquí salía un error.
+            timeout {
+                requestTimeoutMillis = SUMMARY_TIMEOUT_MS
+                socketTimeoutMillis = SUMMARY_TIMEOUT_MS
+            }
         }
         return response.bodyAsText()
     }

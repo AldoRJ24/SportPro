@@ -44,31 +44,36 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.derivedStateOf
 import com.sportpro.app.core.data.Plan
 import com.sportpro.app.ui.components.GoldDeep
 import com.sportpro.app.ui.components.GoldLight
 import com.sportpro.app.ui.components.GoldMid
 import com.sportpro.app.ui.components.GoldShine
 import kotlinx.coroutines.launch
+import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.sin
 
 /** Cuánto hay que mantener presionado para pagar. */
-private const val HOLD_MS = 5_000
+private const val HOLD_MS = 2_500
+
+/** Vibraciones cortas mientras se llena (una cada medio segundo). */
+private const val TICKS = 5
 
 /**
- * Botón de pago «mantén presionado 5 segundos». Mientras el dedo está apoyado, la barra se llena
+ * Botón de pago «mantén presionado 2,5 segundos». Mientras el dedo está apoyado, la barra se llena
  * con un FLUIDO (borde ondulado que se mueve): negro para el plan Black, dorado para el Gold.
- *  - Si se suelta antes de los 5 s, el fluido baja suavemente hasta vaciarse y hay que empezar de
+ *  - Si se suelta antes de los 2,5 s, el fluido baja suavemente hasta vaciarse y hay que empezar de
  *    nuevo (así un toque accidental nunca paga).
- *  - Cada segundo cumplido da una vibración corta; al completarse, una más fuerte y [onPaid].
+ *  - Cada medio segundo da una vibración corta; al completarse, una más fuerte y [onPaid].
  *  - Con lector de pantalla, la acción «Pagar» está disponible directamente (no hace falta sostener).
  */
 @Composable
 fun HoldToPayBar(
     plan: Plan,
     idleLabel: String,
-    holdingLabel: (secondsLeft: Int) -> String,
+    holdingLabel: (secondsLeft: String) -> String,
     doneLabel: String,
     enabled: Boolean,
     onPaid: () -> Unit,
@@ -81,11 +86,11 @@ fun HoldToPayBar(
     var done by remember { mutableStateOf(false) }
     val currentOnPaid by rememberUpdatedState(onPaid)
 
-    // Vibración por cada segundo cumplido (20 % de la barra)
+    // Vibración por cada medio segundo cumplido (20 % de la barra)
     LaunchedEffect(Unit) {
         var lastStep = 0
-        snapshotFlow { (progress.value * 5).toInt() }.collect { step ->
-            if (step > lastStep && step < 5) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        snapshotFlow { (progress.value * TICKS).toInt() }.collect { step ->
+            if (step > lastStep && step < TICKS) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
             lastStep = step
         }
     }
@@ -128,7 +133,7 @@ fun HoldToPayBar(
                     awaitFirstDown(requireUnconsumed = false)
                     if (done) return@awaitEachGesture
                     holding = true
-                    // Llenar lo que falta al ritmo de 5 s por barra completa (si quedó algo, sigue desde ahí)
+                    // Llenar lo que falta al ritmo de 2,5 s por barra completa (si quedó algo, sigue desde ahí)
                     val fill = scope.launch {
                         val remaining = ((1f - progress.value) * HOLD_MS).toInt().coerceAtLeast(1)
                         progress.animateTo(1f, tween(remaining, easing = LinearEasing))
@@ -181,10 +186,14 @@ fun HoldToPayBar(
                 size = androidx.compose.ui.geometry.Size(edge, h * 0.45f),
             )
         }
-        val p = progress.value
-        val left = ((1f - p) * HOLD_MS / 1000f).let { kotlin.math.ceil(it).toInt() }.coerceAtLeast(1)
+        // Con un decimal («1,4 s»): en 2,5 s un contador de enteros parecería trabado.
+        // derivedStateOf: el texto se recompone 10 veces por segundo, no en cada cuadro
+        val left by remember {
+            derivedStateOf { String.format(Locale.getDefault(), "%.1f", ((1f - progress.value) * HOLD_MS / 1000f).coerceAtLeast(0.1f)) }
+        }
         // El texto cambia a claro cuando el fluido ya cubre el centro de la barra
-        val onFill = p > 0.5f && plan != Plan.BASIC
+        val half by remember { derivedStateOf { progress.value > 0.5f } }
+        val onFill = half && plan != Plan.BASIC
         Text(
             when {
                 done -> doneLabel

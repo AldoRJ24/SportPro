@@ -1,5 +1,6 @@
 package com.sportpro.app.ui.creatematch
 import androidx.compose.ui.res.stringResource
+import com.sportpro.app.ui.components.SkeletonRows
 import com.sportpro.app.R
 
 import androidx.compose.foundation.BorderStroke
@@ -17,7 +18,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Button
+import com.sportpro.app.ui.components.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -27,7 +28,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.FilterChip
+import com.sportpro.app.ui.components.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -313,7 +314,7 @@ private fun RegisteredRivalPicker(
         Text(academy.name, Modifier.padding(start = 10.dp).weight(1f), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         TextButton(onClick = { onAcademy(null) }) { Text(stringResource(R.string.create_match_cambiar_academia)) }
     }
-    if (f.rivalsLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+    if (f.rivalsLoading) SkeletonRows(4)
     if (!f.rivalsLoading && f.rivalTeams.isEmpty()) {
         Text(stringResource(R.string.create_match_academia_sin_equipos), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }

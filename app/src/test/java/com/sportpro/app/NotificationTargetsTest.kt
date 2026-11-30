@@ -25,8 +25,10 @@ class NotificationTargetsTest {
     }
 
     @Test
-    fun `un comentario abre el feed`() {
-        assertEquals(NotificationTarget.Feed, target("post_comment", "match_id" to "m1"))
+    fun `un comentario abre su publicacion`() {
+        assertEquals(NotificationTarget.Post("p1"), target("post_comment", "post_id" to "p1", "match_id" to "m1"))
+        assertEquals(NotificationTarget.Post("m1"), target("post_comment", "match_id" to "m1"))
+        assertEquals(NotificationTarget.User("u1"), target("profile_follow", "user_id" to "u1"))
         assertEquals(NotificationTarget.Feed, target("post_comment_removed"))
     }
 
