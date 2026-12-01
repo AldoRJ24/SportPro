@@ -4,11 +4,13 @@ import com.sportpro.app.core.data.FeedPost
 import com.sportpro.app.core.data.FeedScope
 import com.sportpro.app.core.data.MAX_MEDIA_BYTES
 import com.sportpro.app.core.data.PostMedia
+import com.sportpro.app.core.data.PublicProfile
 import com.sportpro.app.core.data.estimatedBytes
 import com.sportpro.app.core.data.formatDuration
 import com.sportpro.app.core.data.mergeFeed
 import com.sportpro.app.core.data.planVideo
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -79,5 +81,14 @@ class SocialTest {
     fun `el perfil de una persona pide sus publicaciones`() {
         assertEquals(FeedScope("author", "u"), FeedScope.of("user", "u"))
         assertEquals(FeedScope("academy", "a"), FeedScope.of("academy", "a"))
+    }
+
+    @Test
+    fun `la foto prestada del club no cuenta como foto del equipo`() {
+        assertTrue(PublicProfile("team", "t", photo = "teams/t/photo-1.jpg").hasOwnPhoto)
+        assertFalse(PublicProfile("team", "t", photo = "a/logo-1.jpg").hasOwnPhoto)
+        assertFalse(PublicProfile("team", "t").hasOwnPhoto)
+        assertTrue(PublicProfile("academy", "a", photo = "a/logo-1.jpg").hasOwnPhoto)
+        assertFalse(PublicProfile("academy", "a").hasOwnPhoto)
     }
 }

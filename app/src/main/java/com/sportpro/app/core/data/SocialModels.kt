@@ -180,7 +180,10 @@ data class PublicProfile(
     val admins: List<ProfilePerson> = emptyList(),
     val coaches: List<ProfilePerson> = emptyList(),
     val teams: List<ProfileTeam> = emptyList(),
-)
+) {
+    /** Tiene una foto que se pueda quitar: un equipo sin foto propia muestra la del club, y esa no es suya. */
+    val hasOwnPhoto: Boolean get() = if (kind == "team") photo?.startsWith("teams/") == true else photo != null
+}
 
 /** Una fila de «Seguidores» o «Siguiendo». kind: user, player, academy o team. */
 @Serializable

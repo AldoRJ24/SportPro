@@ -1463,6 +1463,7 @@
     <string name="photo_add">Añadir foto</string>
     <string name="photo_change">Cambiar foto</string>
     <string name="photo_remove">Quitar</string>
+    <string name="academy_photo_hint">Foto del club. Es pública: usa el escudo o logo, no fotos de menores. También se ve en los equipos sin foto propia. Solo la cambia el administrador del club.</string>
     <string name="team_photo_hint">Foto del equipo. Es pública: usa el escudo o logo, no fotos de menores. La cambian el DT del equipo y el administrador del club.</string>
     <string name="team_photo_updated">Foto del equipo actualizada</string>
     <string name="team_photo_removed">Foto del equipo quitada. Se muestra la del club.</string>

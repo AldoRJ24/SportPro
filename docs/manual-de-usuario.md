@@ -222,6 +222,7 @@ Con alguien de otro club, tu primer mensaje le llega como **solicitud**: solo un
 
 - Toca la foto o el nombre de quien publica para ver su perfil; toca el nombre del club para ver el club.
 - Tu descripción se edita en Perfil → Editar perfil. La del club la edita su administrador y la del equipo, también su DT, desde su perfil público.
+- Ahí mismo se cambia la foto: toca el lápiz que aparece sobre ella. La del club, solo su administrador; la de un equipo, su DT o el administrador del club.
 - Si eres DT, en tu Perfil ves «Mi club» y quién lo administra.
 - Toca «Seguidores» o «Siguiendo» en tu perfil para ver las listas, buscar y seguir o dejar de seguir. Solo tú ves las tuyas.
 - En «Partidos» también salen los de las personas que sigues.

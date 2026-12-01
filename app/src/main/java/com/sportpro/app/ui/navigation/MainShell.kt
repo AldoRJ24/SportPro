@@ -369,6 +369,8 @@ fun MainShell(session: SessionViewModel) {
                         r.kind, r.id,
                         onBack = { nav.popBackStack() },
                         onOpenProfile = openProfile, onOpenPlayer = openPlayer, onOpenMatch = openMatch, onOpenPost = openPost, onOpenChat = openChat,
+                        // Nueva foto del club o del equipo → que las demás pantallas la muestren ya
+                        onPhotoChanged = { session.refreshContext(); matchesVm.refresh(true) },
                     )
                 }
                 composable<MatchesRoute> {

@@ -9,6 +9,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.background
@@ -21,6 +24,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -70,6 +74,7 @@ import com.sportpro.app.ui.components.ErrorBox
 import com.sportpro.app.ui.components.GroupedSection
 import com.sportpro.app.ui.components.LivePill
 import com.sportpro.app.ui.components.LoadingBox
+import com.sportpro.app.ui.components.PhotoButtons
 import com.sportpro.app.ui.components.Pill
 import com.sportpro.app.ui.components.SkeletonKind
 import com.sportpro.app.ui.components.SpScaffold
@@ -95,6 +100,8 @@ data class PublicProfileUi(
     val profile: PublicProfile? = null,
     /** 0 = no puedo escribirle · 1 = como solicitud · 2 = directo. */
     val canMessage: Int = 0,
+    /** Puedo cambiar la foto: del club, su administrador; del equipo, también su DT. Lo dice el servidor. */
+    val canEditPhoto: Boolean = false,
     val busy: Boolean = false,
     val message: String? = null,
 )
@@ -108,6 +115,14 @@ class PublicProfileViewModel(private val container: AppContainer, private val ki
             try {
                 val p = container.profiles.profile(kind, id)
                 _ui.update { it.copy(loading = false, error = null, profile = p) }
+                // Los invitados no tienen permiso ni de preguntarlo: can_edit ya les llega en falso
+                val canPhoto = when {
+                    !p.canEdit -> false
+                    kind == "academy" -> true // can_edit del club = su administrador, la misma regla que la foto
+                    kind == "team" -> runCatching { container.account.canEditTeamPhoto(id) }.getOrDefault(_ui.value.canEditPhoto)
+                    else -> false
+                }
+                _ui.update { it.copy(canEditPhoto = canPhoto) }
                 if (kind == "user" && !p.isMe) runCatching { container.chat.canMessage(id) }.onSuccess { can -> _ui.update { it.copy(canMessage = can) } }
             } catch (e: Exception) {
                 _ui.update { it.copy(loading = false, error = e.friendlyMessage()) }
@@ -141,6 +156,37 @@ class PublicProfileViewModel(private val container: AppContainer, private val ki
             }
         }
     }
+
+    /** Sube ([jpeg]) o quita (null) la foto del club o del equipo. El servidor vuelve a comprobar el permiso. */
+    fun changePhoto(jpeg: ByteArray?, onChanged: () -> Unit, onDone: () -> Unit) {
+        viewModelScope.launch {
+            _ui.update { it.copy(busy = true) }
+            try {
+                val team = kind == "team"
+                when {
+                    team && jpeg != null -> container.account.uploadTeamPhoto(id, jpeg)
+                    team -> container.account.removeTeamPhoto(id)
+                    jpeg != null -> container.account.uploadAcademyLogo(id, jpeg)
+                    else -> container.account.removeAcademyLogo(id)
+                }
+                val done = when {
+                    team -> if (jpeg != null) R.string.team_photo_updated else R.string.team_photo_removed
+                    else -> if (jpeg != null) R.string.academy_teams_foto_de_la_academia_actualizada else R.string.academy_teams_foto_de_la_academia_quitada
+                }
+                _ui.update { it.copy(message = AppText.get(done)) }
+                // Se vuelve a pedir el perfil: el servidor decide qué foto se ve (la propia o la del club)
+                load()
+                onChanged()
+            } catch (e: Exception) {
+                _ui.update { it.copy(message = e.friendlyMessage()) }
+            } finally {
+                _ui.update { it.copy(busy = false) }
+                onDone()
+            }
+        }
+    }
+
+    fun say(message: String) = _ui.update { it.copy(message = message) }
 
     fun openChat(onReady: (String) -> Unit) {
         viewModelScope.launch {
@@ -182,6 +228,7 @@ fun PublicProfileScreen(
     onOpenMatch: (String) -> Unit,
     onOpenPost: (String) -> Unit,
     onOpenChat: (String) -> Unit,
+    onPhotoChanged: () -> Unit = {},
 ) {
     val container = LocalAppContainer.current
     val vm: PublicProfileViewModel = viewModel(key = "public-$kind-$id") { PublicProfileViewModel(container, kind, id) }
@@ -190,6 +237,7 @@ fun PublicProfileScreen(
     val feed by feedVm.ui.collectAsStateWithLifecycle()
     val snack = remember { SnackbarHostState() }
     var editing by rememberSaveable { mutableStateOf(false) }
+    var editingPhoto by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(ui.message) { ui.message?.let { snack.showSnackbar(it); vm.consumeMessage() } }
     LifecycleResumeEffect(vm) {
         vm.load()
@@ -224,6 +272,7 @@ fun PublicProfileScreen(
                     ProfileHeader(
                         p, onFollow = { if (gate != null) gate(null) else vm.toggleFollow() }, onEditBio = { editing = true }, onOpenPlayer = onOpenPlayer, onOpenMatch = onOpenMatch,
                         onMessage = if (ui.canMessage > 0 && !p.iBlocked) ({ vm.openChat(onOpenChat) }) else null,
+                        onEditPhoto = if (ui.canEditPhoto) ({ editingPhoto = true }) else null,
                     )
                 }
                 if (p.roles.isNotEmpty()) {
@@ -257,6 +306,44 @@ fun PublicProfileScreen(
     }
     if (blocking && p != null) BlockDialog(p.name.orEmpty(), onDismiss = { blocking = false }) { blocking = false; vm.toggleBlock() }
     if (editing && p != null) BioDialog(p.bio.orEmpty(), ui.busy, onDismiss = { editing = false }) { vm.saveBio(it) { editing = false } }
+    if (editingPhoto && p != null && ui.canEditPhoto) {
+        PhotoSheet(
+            p, busy = ui.busy, onDismiss = { editingPhoto = false },
+            onPicked = { jpeg -> vm.changePhoto(jpeg, onPhotoChanged) { editingPhoto = false } },
+            onRemove = { vm.changePhoto(null, onPhotoChanged) { editingPhoto = false } },
+            onReadError = { editingPhoto = false; vm.say(AppText.get(R.string.academy_teams_no_se_pudo_leer_la)) },
+        )
+    }
+}
+
+/** Hoja para cambiar o quitar la foto del club o del equipo. Se cierra sola al terminar de subir. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PhotoSheet(
+    p: PublicProfile,
+    busy: Boolean,
+    onDismiss: () -> Unit,
+    onPicked: (ByteArray) -> Unit,
+    onRemove: () -> Unit,
+    onReadError: () -> Unit,
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            TeamCrest(p.name.orEmpty(), p.photo, 120.dp)
+            Text(p.name.orEmpty(), style = MaterialTheme.typography.titleMedium)
+            Text(
+                stringResource(if (p.kind == "team") R.string.team_photo_hint else R.string.academy_photo_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            PhotoButtons(p.hasOwnPhoto, enabled = !busy, onPicked = onPicked, onRemove = onRemove, onReadError = onReadError)
+        }
+    }
 }
 
 @Composable
@@ -267,17 +354,43 @@ private fun ProfileHeader(
     onOpenPlayer: (String) -> Unit,
     onOpenMatch: (String) -> Unit,
     onMessage: (() -> Unit)? = null,
+    onEditPhoto: (() -> Unit)? = null,
 ) {
     val live = p.liveMatchId
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             val ring = if (live != null) Brush.linearGradient(listOf(LiveRed, LiveRed)) else Brush.linearGradient(listOf(BrandBlue, BrandBlueBright, Color(0xFF7DD3FC)))
-            Box(
-                Modifier.size(90.dp).clip(CircleShape).background(ring).padding(3.dp)
-                    .then(if (live != null) Modifier.clickable { onOpenMatch(live) } else Modifier),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (p.kind == "user") Avatar(p.name.orEmpty(), p.photo, 84.dp) else TeamCrest(p.name.orEmpty(), p.photo, 84.dp)
+            // Jugando ahora: tocar la foto abre el partido. Si no, y puedo editarla, abre la hoja de la foto
+            val onPhoto: (() -> Unit)? = if (live != null) ({ onOpenMatch(live) }) else onEditPhoto
+            Box {
+                Box(
+                    Modifier.size(90.dp).clip(CircleShape).background(ring).padding(3.dp)
+                        .then(if (onPhoto != null) Modifier.clickable(onClick = onPhoto) else Modifier),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (p.kind == "user") Avatar(p.name.orEmpty(), p.photo, 84.dp) else TeamCrest(p.name.orEmpty(), p.photo, 84.dp)
+                }
+                // Lápiz sobre la foto: solo lo ve quien puede cambiarla (funciona también durante un partido).
+                // El área tocable (40 dp) es más grande que el dibujo, para acertarle con el dedo
+                if (onEditPhoto != null) {
+                    Box(
+                        Modifier.align(Alignment.BottomEnd).size(40.dp).clip(CircleShape).clickable(onClick = onEditPhoto),
+                        contentAlignment = Alignment.BottomEnd,
+                    ) {
+                        Box(
+                            Modifier.size(28.dp).clip(CircleShape).background(MaterialTheme.colorScheme.background).padding(2.dp)
+                                .clip(CircleShape).background(MaterialTheme.colorScheme.primary),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Icons.Filled.Edit,
+                                contentDescription = stringResource(if (p.hasOwnPhoto) R.string.photo_change else R.string.photo_add),
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(14.dp),
+                            )
+                        }
+                    }
+                }
             }
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceEvenly) {
                 ProfileCount(p.posts, stringResource(R.string.profile_count_posts))
