@@ -27,7 +27,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.sportpro.app.SportProApp
 import com.sportpro.app.core.AppContainer
+import com.sportpro.app.core.GuestMode
 import com.sportpro.app.core.InviteLinks
+import com.sportpro.app.core.PostLinks
 import com.sportpro.app.ui.auth.AuthViewModel
 import com.sportpro.app.ui.auth.LoginScreen
 import com.sportpro.app.ui.auth.RegisterScreen
@@ -60,9 +62,19 @@ fun SportProRoot() {
             val state by session.state.collectAsStateWithLifecycle()
             val ctx by session.context.collectAsStateWithLifecycle()
             val ctxError by session.contextError.collectAsStateWithLifecycle()
+            // Se registró desde una publicación que miraba como invitado: vuelve a ella
+            LaunchedEffect(state) {
+                if (state is SessionState.SignedIn) pendingReturn?.let { pendingReturn = null; PostLinks.offerId(it) }
+            }
             when (state) {
                 SessionState.Loading -> AppSkeleton()
-                SessionState.SignedOut -> AuthNav(container)
+                SessionState.SignedOut -> {
+                    // Un enlace compartido se puede mirar sin cuenta
+                    val guest by GuestMode.on.collectAsStateWithLifecycle()
+                    val shared by PostLinks.pending.collectAsStateWithLifecycle()
+                    LaunchedEffect(shared) { if (shared != null) GuestMode.set(true) }
+                    if (guest) GuestShell(container) else AuthNav(container)
+                }
                 is SessionState.SignedIn -> when {
                     ctx == null && ctxError != null -> ContextErrorScreen(ctxError!!, session)
                     ctx == null -> AppSkeleton()
@@ -98,7 +110,7 @@ private fun AuthNav(container: AppContainer) {
         predictivePopEnterTransition = { edge -> ScreenMotion.gestureEnter(edge) },
         predictivePopExitTransition = { edge -> ScreenMotion.gestureExit(edge) },
     ) {
-        composable<LoginRoute> { LoginScreen(vm, onRegister = { nav.navigate(RegisterRoute) }) }
+        composable<LoginRoute> { LoginScreen(vm, onRegister = { nav.navigate(RegisterRoute) }, onGuest = { GuestMode.set(true) }) }
         composable<RegisterRoute> { RegisterScreen(vm, onBackToLogin = { nav.popBackStack() }) }
     }
 }

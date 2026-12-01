@@ -10,6 +10,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import com.sportpro.app.core.InviteLinks
+import com.sportpro.app.core.PostLinks
 import com.sportpro.app.core.TeamLinks
 import io.github.jan.supabase.auth.handleDeeplinks
 import com.sportpro.app.ui.navigation.SportProRoot
@@ -83,6 +84,8 @@ class MainActivity : ComponentActivity() {
     /** Deep link de invitación sportpro://invite/CÓDIGO (QR escaneado con la cámara del teléfono). */
     private fun handleInvite(intent: Intent?) {
         val data = intent?.data ?: return
+        // Publicación compartida: https://…/p/ID o sportpro://post/ID
+        PostLinks.offer(data.toString())
         if (data.scheme == InviteLinks.SCHEME && data.host == InviteLinks.HOST) {
             InviteLinks.offer(data.lastPathSegment)
         }

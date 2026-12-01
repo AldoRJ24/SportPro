@@ -1508,7 +1508,7 @@
     <string name="post_audience">¿Quién puede verla?</string>
     <string name="post_audience_followers">Seguidores</string>
     <string name="post_audience_club">Club</string>
-    <string name="post_audience_public_hint">Cualquier persona con cuenta en SportPro.</string>
+    <string name="post_audience_public_hint">Cualquier persona, incluso sin cuenta. Se puede compartir con un enlace.</string>
     <string name="post_audience_followers_hint">Quienes te siguen a ti o al club, y las personas del club.</string>
     <string name="post_audience_club_hint">Solo el club: administración, entrenadores, jugadores y apoderados.</string>
     <string name="post_audience_team_hint">Solo el equipo que elijas: su staff, sus jugadores y sus apoderados.</string>
@@ -1723,4 +1723,44 @@
     <string name="chat_shared">Publicación enviada</string>
     <string name="chat_message_button">Mensaje</string>
     <string name="push_channel_messages_desc">Mensajes privados de otras personas.</string>
+    <!-- Invitados y compartir (migración 037) -->
+    <string name="guest_enter">Entrar como invitado</string>
+    <string name="guest_enter_hint">Mira la comunidad sin registrarte.</string>
+    <string name="guest_gate_title">Únete a SportPro</string>
+    <string name="guest_gate_body">Para hacer esto debes estar registrado. Crea tu cuenta gratis o inicia sesión.</string>
+    <string name="guest_register">Crear cuenta</string>
+    <string name="guest_keep_looking">Seguir mirando</string>
+    <string name="guest_profile_title">Perfil</string>
+    <string name="guest_profile_heading">Estás como invitado</string>
+    <string name="guest_profile_body">Puedes ver publicaciones, clubes, entrenadores y partidos públicos. Con una cuenta, además:</string>
+    <string name="guest_benefit_social">Da me gusta, comenta, guarda y sigue a tus clubes.</string>
+    <string name="guest_benefit_family">Acompaña a tus hijos: equipos, convocatorias y documentos.</string>
+    <string name="guest_benefit_stats">Mira los partidos en vivo, alineaciones y estadísticas.</string>
+    <string name="guest_benefit_alerts">Recibe avisos y escribe a los entrenadores.</string>
+    <string name="guest_banner_title">Estás como invitado</string>
+    <string name="guest_banner_body">Regístrate para comentar, seguir y ver los partidos en vivo.</string>
+    <string name="guest_join">Unirme</string>
+    <string name="guest_matches_empty">No hay partidos públicos</string>
+    <string name="guest_matches_empty_body">Cuando un club juegue un partido abierto a todos, aparecerá aquí.</string>
+    <string name="share_post_title">Compartir publicación</string>
+    <string name="share_post_text">Mira esta publicación de %1$s en SportPro:</string>
+    <string name="share_post_text_plain">Mira esta publicación en SportPro:</string>
+    <string name="share_outside">Compartir fuera de la app</string>
+    <string name="share_outside_sub">WhatsApp, Instagram, correo… Se abre sin tener cuenta.</string>
+    <!-- Mis academias y roles -->
+    <string name="roles_one_club">Perteneces a 1 club</string>
+    <string name="roles_many_clubs">Perteneces a %1$d clubes</string>
+    <string name="roles_my_teams">Equipos que diriges</string>
+    <string name="roles_about_adm">Gestionas el club, sus equipos y entrenadores.</string>
+    <string name="roles_about_dt">Diriges equipos, convocas y llevas los partidos.</string>
+    <string name="roles_about_pad">Acompañas a tus hijos y respondes convocatorias.</string>
+    <string name="roles_about_jug">Juegas en los equipos del club.</string>
+    <string name="roles_about_super">Administras toda la plataforma.</string>
+    <!-- Seguidores y seguidos (migración 039) -->
+    <string name="follow_tab">%1$s %2$d</string>
+    <string name="follow_search">Buscar por nombre</string>
+    <string name="follow_none_followers">Aún no tienes seguidores</string>
+    <string name="follow_none_followers_body">Cuando alguien te siga, aparecerá aquí.</string>
+    <string name="follow_none_following">Aún no sigues a nadie</string>
+    <string name="follow_none_following_body">En Explorar puedes seguir clubes, equipos y entrenadores.</string>
 </resources>

@@ -4,6 +4,7 @@ import com.sportpro.app.core.data.decodeRows
 import com.sportpro.app.core.data.TagHit
 import com.sportpro.app.core.data.PersonHit
 import com.sportpro.app.core.data.BlockedPerson
+import com.sportpro.app.core.data.FollowEntry
 import com.sportpro.app.core.data.FollowResult
 import com.sportpro.app.core.data.PublicProfile
 import com.sportpro.app.core.data.decodeScalar
@@ -21,6 +22,10 @@ class ProfileRepository(private val client: SupabaseClient) {
 
     suspend fun toggleFollow(kind: String, id: String): FollowResult =
         client.postgrest.rpc("toggle_follow", buildJsonObject { put("p_kind", kind); put("p_id", id) }).decodeScalar()
+
+    /** Mis seguidores («followers») o a quién sigo («following»). Solo los míos: el servidor no lista los de otros. */
+    suspend fun followList(list: String): List<FollowEntry> =
+        client.postgrest.rpc("my_follow_list", buildJsonObject { put("p_list", list) }).decodeRows()
 
     /** Descripción (máx. 160). Vacía = quitarla. El servidor valida permiso, largo y lenguaje. */
     suspend fun setBio(kind: String, id: String, bio: String) {

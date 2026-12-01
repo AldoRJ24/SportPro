@@ -14,10 +14,10 @@ Proyecto universitario. Todo lo que aparece en la app funciona con datos reales 
 - **Correcciones:** corregir o anular un evento con motivo; nada se borra.
 - **Resumen con IA:** al terminar, la IA redacta un borrador solo con los eventos registrados. El DT lo revisa, lo edita y lo publica.
 - **Red social:** publicaciones de texto, fotos o video con audiencia, me gusta, comentarios moderados y guardados privados; perfiles públicos y burbujas «en vivo».
+- **Invitados:** mirar la comunidad sin cuenta (publicaciones para todos, clubes, entrenadores y partidos públicos) y compartir publicaciones con un enlace.
 - **Mensajes directos:** chat privado entre administradores, entrenadores y apoderados, con texto, fotos, videos, notas de voz y publicaciones compartidas.
 - **Mensualidades (simuladas):** el DT elige quién paga, la familia informa el pago y el administrador lo confirma.
 - **Documentos:** DNI, ficha médica, seguro y autorización de viaje en un almacenamiento privado, con aprobación del DT o el administrador.
-- **Avisos de pruebas:** las academias publican pruebas, las familias buscan con filtros e inscriben a sus hijos.
 - **Notificaciones:** en tiempo real, con ajustes por categoría; al tocarlas abren su pantalla.
 
 ## Instalar y actualizar
@@ -36,7 +36,7 @@ Descarga el APK de la [última versión](https://github.com/AldoRJ24/SportPro/re
 |---|---|---|
 | _captura pendiente_ | _captura pendiente_ | _captura pendiente_ |
 
-| Documentos | Avisos de pruebas | Notificaciones |
+| Documentos | Avisos de pruebas (retirado) | Notificaciones |
 |---|---|---|
 | _captura pendiente_ | _captura pendiente_ | _captura pendiente_ |
 
@@ -156,6 +156,9 @@ En Supabase → **SQL Editor**, ejecuta las migraciones de `supabase/migrations/
 | 034 | `20261130100000_social_plus.sql` | Bloqueos, nombres de usuario, menciones, hashtags y avisos sociales |
 | 035 | `20261130110000_stories_push.sql` | Historias de 24 horas y notificaciones push |
 | 036 | `20261130120000_direct_messages.sql` | Mensajes directos entre dos personas, solicitudes y bucket privado de archivos |
+| 037 | `20261130130000_guest_access.sql` | Entrar como invitado: lectura pública sin cuenta y enlaces de publicaciones |
+| 038 | `20261130140000_guest_matches_no_venue.sql` | Un invitado nunca ve la sede de un partido |
+| 039 | `20261130150000_matches_fees_follow_lists.sql` | Partidos de las personas que sigo, avisos de mensualidad y listas de seguidores |
 
 Las migraciones 002 a 017 se pueden volver a ejecutar sin romper nada.
 
@@ -213,7 +216,7 @@ Nadie puede darse a sí mismo un rol: el tipo de cuenta lo fija el servidor al r
 ## Seguridad y privacidad
 
 - **Claves:** en el APK y en el repositorio solo va la clave publicable, leída de `local.properties` mediante `BuildConfig`. La clave secreta, `service_role`, la contraseña de Postgres y la clave de Gemini nunca salen del servidor.
-- **Row Level Security** en las 39 tablas. El rol anónimo no tiene permisos sobre ninguna tabla y solo ejecuta una lista cerrada de funciones: validar una invitación y las cuatro de la página del árbitro, que exigen el código secreto del QR.
+- **Row Level Security** en las 71 tablas. El rol anónimo no tiene permisos sobre ninguna tabla y solo ejecuta una lista cerrada de funciones: validar una invitación, las cuatro de la página del árbitro (exigen el código secreto del QR) y las de lectura de invitado (migración 037).
 - **Escritura por funciones:** las tablas sensibles (pagos, documentos, notificaciones, inscripciones, auditoría) no aceptan escrituras directas; solo funciones del servidor que validan permisos.
 - **Menores:** aparecen como «Nombre I.» para quien no es su apoderado ni su staff, no tienen foto, sus datos sensibles están en una tabla aparte y la IA solo recibe seudónimos (`J1`, `R1`…).
 - **Documentos:** bucket privado; cada archivo se abre con una URL firmada que vence en 5 minutos.
@@ -223,25 +226,25 @@ El detalle de la revisión final está en [docs/seguridad.md](docs/seguridad.md)
 
 ## Pruebas
 
-Tests unitarios de la lógica pura (222 tests, sin red ni emulador):
+Tests unitarios de la lógica pura (230 tests, sin red ni emulador):
 
 ```bash
 ./gradlew.bat testDebugUnitTest
 ```
 
-Pruebas de SQL (auditoría de seguridad de 16 reglas y prueba de humo de 723 checks). Con Docker Desktop abierto y desde Git Bash:
+Pruebas de SQL (auditoría de seguridad de 17 reglas y prueba de humo de 765 checks). Con Docker Desktop abierto y desde Git Bash:
 
 ```bash
 bash supabase/test/run_local.sh
 ```
 
-El script levanta un Postgres desechable, aplica las 36 migraciones dos veces para comprobar que son repetibles, audita los permisos y recorre los flujos completos con usuarios de prueba ficticios. No toca el proyecto real de Supabase.
+El script levanta un Postgres desechable, aplica las 39 migraciones dos veces para comprobar que son repetibles, audita los permisos y recorre los flujos completos con usuarios de prueba ficticios. No toca el proyecto real de Supabase.
 
 ## Documentación
 
 | Documento | Contenido |
 |---|---|
-| [docs/modelo-de-datos.md](docs/modelo-de-datos.md) | Las 39 tablas y qué guarda cada una |
+| [docs/modelo-de-datos.md](docs/modelo-de-datos.md) | Las 71 tablas y qué guarda cada una |
 | [docs/partido-en-vivo.md](docs/partido-en-vivo.md) | Flujo del partido: reloj, registro, tiempo real y modo sin conexión |
 | [docs/decisiones-tecnicas.md](docs/decisiones-tecnicas.md) | Decisiones de diseño y sus motivos |
 | [referee-web/README.md](referee-web/README.md) | Página web del árbitro: cómo publicarla en Vercel y cómo se usa |

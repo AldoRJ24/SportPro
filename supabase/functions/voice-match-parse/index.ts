@@ -40,7 +40,8 @@ const SCHEMA = {
       description: "create_match: pide crear/programar un partido. answer: responde la pregunta pendiente o corrige un dato. confirm_yes / confirm_no: acepta o rechaza el resumen. cancel: quiere dejar de crear el partido.",
     },
     date: { type: "STRING", nullable: true, description: "Fecha del partido en formato AAAA-MM-DD" },
-    time: { type: "STRING", nullable: true, description: "Hora en formato 24 h HH:MM" },
+    time: { type: "STRING", nullable: true, description: "Hora en formato 24 h HH:MM, solo si dijo una hora concreta" },
+    in_minutes: { type: "INTEGER", nullable: true, description: "Si dijo cuánto falta («dentro de hora y media» = 90): minutos desde ahora. En ese caso deja date y time en null" },
     home_team: { type: "STRING", nullable: true, description: "Nombre del equipo propio (local), sin la categoría" },
     home_coach: { type: "STRING", nullable: true, description: "Entrenador del equipo propio, tal como lo dijo" },
     home_category: { type: "INTEGER", nullable: true, description: "Categoría/división del equipo propio (Sub-15 o división 15 = 15)" },
@@ -56,12 +57,14 @@ const SCHEMA = {
   required: ["intent"],
 };
 
-function systemPrompt(today: string, weekday: string): string {
+function systemPrompt(today: string, weekday: string, clock: string): string {
   return `Eres el asistente de voz de SportPro, una app de academias de fútbol formativo en Perú.
 Un entrenador (DT) o administrador te habla para CREAR UN PARTIDO. Tu única tarea es EXTRAER datos
 de lo que dijo y devolverlos en el JSON pedido. No inventes nada: si un dato no se dijo, déjalo en null.
-Hoy es ${weekday} ${today} (hora de Lima, Perú). Resuelve fechas relativas con esa referencia:
+Hoy es ${weekday} ${today} y son las ${clock} (hora de Lima, Perú). Resuelve fechas relativas con esa referencia:
 «mañana», «pasado mañana», «el sábado» (el próximo sábado), «el 15» (del mes actual, o del siguiente si ya pasó).
+«Dentro de…», «en … horas/minutos» van en in_minutes (no calcules la hora).
+Suele dar varios datos juntos: repasa la frase completa y no dejes ninguno fuera.
 Horas: «11 de la mañana» = 11:00, «4 de la tarde» = 16:00, «8 de la noche» = 20:00, «mediodía» = 12:00.
 Si solo dice un número de hora sin indicar mañana/tarde y es de 1 a 6, asume la tarde (fútbol formativo).
 «División 15», «sub 15», «categoría 2011» → usa el número de la división (15). No confundas el año con la división.
@@ -104,6 +107,7 @@ Deno.serve(async (req) => {
     const now = new Date();
     const lima = new Date(now.toLocaleString("en-US", { timeZone: "America/Lima" }));
     const today = `${lima.getFullYear()}-${String(lima.getMonth() + 1).padStart(2, "0")}-${String(lima.getDate()).padStart(2, "0")}`;
+    const clock = `${String(lima.getHours()).padStart(2, "0")}:${String(lima.getMinutes()).padStart(2, "0")}`;
     const weekday = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"][lima.getDay()];
     const question: string | null = body?.question ? String(body.question).slice(0, 300) : null;
     const options: string[] = Array.isArray(body?.options) ? body.options.slice(0, 8).map((o: unknown) => String(o).slice(0, 80)) : [];
@@ -125,7 +129,7 @@ Deno.serve(async (req) => {
       headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
       signal: AbortSignal.timeout(12_000),
       body: JSON.stringify({
-        systemInstruction: { parts: [{ text: systemPrompt(today, weekday) }] },
+        systemInstruction: { parts: [{ text: systemPrompt(today, weekday, clock) }] },
         contents: [{ role: "user", parts: [{ text: userText }] }],
         generationConfig: {
           responseMimeType: "application/json", responseSchema: SCHEMA, maxOutputTokens: 1024,
@@ -156,6 +160,8 @@ Deno.serve(async (req) => {
     if (!(fp >= 5 && fp <= 11)) parsed.format_players = null;
     const hm = Number(parsed.half_minutes);
     if (!(hm >= 5 && hm <= 45)) parsed.half_minutes = null;
+    const im = Number(parsed.in_minutes);
+    if (!(Number.isInteger(im) && im >= 1 && im <= 86400)) parsed.in_minutes = null;
     if (typeof parsed.date === "string" && !/^\d{4}-\d{2}-\d{2}$/.test(parsed.date)) parsed.date = null;
     if (typeof parsed.time === "string" && !/^\d{2}:\d{2}$/.test(parsed.time)) parsed.time = null;
     return json({ ...parsed, today, remaining: access.remaining ?? null });

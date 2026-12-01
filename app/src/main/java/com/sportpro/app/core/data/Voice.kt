@@ -31,6 +31,8 @@ data class VoiceParse(
     val intent: String = "other",
     val date: String? = null,
     val time: String? = null,
+    /** «Dentro de hora y media» = 90: la hora exacta la calcula la app, no la IA. */
+    @SerialName("in_minutes") val inMinutes: Int? = null,
     @SerialName("home_team") val homeTeam: String? = null,
     @SerialName("home_coach") val homeCoach: String? = null,
     @SerialName("home_category") val homeCategory: Int? = null,
@@ -47,7 +49,7 @@ data class VoiceParse(
 ) {
     /** ¿Trae algún dato del partido? (si no, hay que pedir que lo repita o ayudar) */
     val hasData: Boolean get() = listOf(date, time, homeTeam, homeCoach, awayTeam, awayCoach, awayAcademy, venue).any { !it.isNullOrBlank() } ||
-        listOf(homeCategory, awayCategory, formatPlayers, halfMinutes, optionIndex).any { it != null }
+        listOf(inMinutes, homeCategory, awayCategory, formatPlayers, halfMinutes, optionIndex).any { it != null }
 }
 
 /** Un equipo que gestiono, con lo necesario para reconocerlo por voz. */
@@ -191,11 +193,12 @@ object VoiceBrain {
      * Agrega al borrador lo que se entendió de una frase. Si había una pregunta con opciones,
      * la respuesta puede ser el número de la opción (IA) o el texto de una opción ([heard]).
      */
-    fun merge(d: VoiceDraft, p: VoiceParse, pending: VoiceStep.Ask?, heard: String): VoiceDraft {
+    fun merge(d: VoiceDraft, p: VoiceParse, pending: VoiceStep.Ask?, heard: String, now: LocalDateTime = LocalDateTime.now(LIMA)): VoiceDraft {
         var x = d
-        // 1) Eligió una opción ofrecida
+        // 1) Eligió una opción ofrecida. Por el texto, solo si fue una respuesta corta: en una frase larga con
+        //    varios datos («contra los Tigres Sub-15 el 25…») parecerse a una opción es casualidad
         val chosen = pending?.options?.let { opts ->
-            p.optionIndex?.let { opts.getOrNull(it - 1) } ?: matchOption(opts, heard)
+            p.optionIndex?.let { opts.getOrNull(it - 1) } ?: if (normalize(heard).split(' ').size <= 7) matchOption(opts, heard) else null
         }
         if (chosen != null && pending != null) {
             x = when (pending.field) {
@@ -215,13 +218,55 @@ object VoiceBrain {
         if (!p.awayAcademy.isNullOrBlank()) x = x.copy(academyId = null, academyQuery = p.awayAcademy, awayTeamId = null)
         val away = TeamQuery(p.awayTeam, p.awayCoach, p.awayCategory)
         if (!away.isEmpty) x = x.copy(awayTeamId = null, awayQuery = x.awayQuery.merge(away))
-        p.date?.let { s -> runCatching { LocalDate.parse(s) }.getOrNull()?.let { x = x.copy(date = it) } }
-        p.time?.let { s -> runCatching { LocalTime.parse(s) }.getOrNull()?.let { x = x.copy(time = it) } }
+        // «Dentro de hora y media» manda sobre la fecha y la hora que calcule la IA (puede cruzar la medianoche)
+        val relative = p.inMinutes?.takeIf { it in 1..60 * 24 * 60 }
+        relative?.let { m ->
+            val at = roundUp(now.plusMinutes(m.toLong()))
+            x = x.copy(date = at.toLocalDate(), time = at.toLocalTime())
+        }
+        if (relative == null) p.date?.let { s -> runCatching { LocalDate.parse(s) }.getOrNull()?.let { x = x.copy(date = it) } }
+        if (relative == null) p.time?.let { s -> runCatching { LocalTime.parse(s) }.getOrNull()?.let { x = x.copy(time = it) } }
         p.formatPlayers?.takeIf { it in 5..11 }?.let { x = x.copy(format = it) }
         p.halfMinutes?.takeIf { it in 5..45 }?.let { x = x.copy(minutes = it) }
         p.venue?.let { v -> x = x.copy(venue = if (v.trim() == "-") "" else v.trim().take(120)) }
         return x
     }
+
+    val LIMA: java.time.ZoneId = java.time.ZoneId.of("America/Lima")
+
+    /** Al múltiplo de 5 minutos siguiente: «dentro de hora y media» a las 3:02 es a las 4:35. */
+    private fun roundUp(t: LocalDateTime): LocalDateTime {
+        val clean = t.withSecond(0).withNano(0)
+        return clean.plusMinutes(((5 - clean.minute % 5) % 5).toLong())
+    }
+
+    /**
+     * Completa lo que la IA dejó pasar: si al borrador le falta un dato y la persona SÍ lo dijo (se vuelve a
+     * leer su frase con el intérprete del celular), se usa. Nunca cambia lo que la IA ya entendió.
+     */
+    fun fillGaps(p: VoiceParse, d: VoiceDraft, heard: String, today: LocalDate): VoiceParse {
+        if (heard.isBlank()) return p
+        val l = LocalVoiceParser.parse(heard, null, today)
+        val aiTime = p.time != null || p.inMinutes != null
+        val when_ = p.copy(
+            inMinutes = p.inMinutes ?: l.inMinutes.takeIf { p.time == null || l.time == null },
+            date = p.date ?: l.date.takeIf { d.date == null },
+            time = p.time ?: l.time.takeIf { d.time == null && !aiTime },
+        )
+        return when_.copy(
+            formatPlayers = p.formatPlayers ?: l.formatPlayers.takeIf { d.format == null },
+            halfMinutes = p.halfMinutes ?: l.halfMinutes.takeIf { d.minutes == null },
+        )
+    }
+
+    /** Lo que ya está guardado, para que la IA no vuelva a preguntarlo. */
+    fun known(d: VoiceDraft, w: VoiceWorld): String = listOfNotNull(
+        d.homeTeamId?.let { id -> w.myTeams.firstOrNull { it.id == id } }?.let { "equipo propio: ${teamLabel(it.name, it.category, null)}" },
+        d.academyId?.let { "academia rival: ${academyName(w, it)}" },
+        d.awayTeamId?.let { id -> w.rivals[d.academyId]?.firstOrNull { it.teamId == id } }?.let { "rival: ${teamLabel(it.name, it.category, null)}" },
+        d.date?.let { "fecha: $it" }, d.time?.let { "hora: $it" }, d.format?.let { "fútbol $it" }, d.minutes?.let { "$it minutos por tiempo" },
+        d.venue?.takeIf { it.isNotBlank() }?.let { "sede: $it" },
+    ).joinToString("; ")
 
     /** ¿El texto dicho nombra claramente una de las opciones? («la de sub 15», «Lagartos»). */
     fun matchOption(options: List<VoiceOption>, heard: String): VoiceOption? {

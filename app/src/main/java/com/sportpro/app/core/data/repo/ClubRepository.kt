@@ -4,6 +4,7 @@ import com.sportpro.app.core.data.AcademyRef
 import com.sportpro.app.core.data.Callup
 import com.sportpro.app.core.data.FollowRow
 import com.sportpro.app.core.data.GuardianLink
+import com.sportpro.app.core.data.GuestDirectory
 import com.sportpro.app.core.data.MemberRow
 import com.sportpro.app.core.data.Membership
 import com.sportpro.app.core.data.MyTeamJoinRequest
@@ -80,11 +81,15 @@ class ClubRepository(private val client: SupabaseClient) {
         return UserContext(uid, profile, isAdmin, memberships, staffIds, managed, children, own, account)
     }
 
+    /** Sin cuenta: clubes verificados y sus equipos, con las columnas justas (migración 037). */
+    private suspend fun guestDirectory(): GuestDirectory = client.postgrest.rpc("guest_directory").decodeScalar()
+    private val guest: Boolean get() = client.auth.currentSessionOrNull() == null
+
     suspend fun visibleTeams(): List<TeamRef> =
-        client.from("teams").select(Columns.raw(TEAM_COLS)) { order("name", Order.ASCENDING) }.decodeRows()
+        if (guest) guestDirectory().teams else client.from("teams").select(Columns.raw(TEAM_COLS)) { order("name", Order.ASCENDING) }.decodeRows()
 
     suspend fun visibleAcademies(): List<AcademyRef> =
-        client.from("academies").select(Columns.raw("id,name,city,status,crest_path")) { order("name", Order.ASCENDING) }.decodeRows()
+        if (guest) guestDirectory().academies else client.from("academies").select(Columns.raw("id,name,city,status,crest_path")) { order("name", Order.ASCENDING) }.decodeRows()
 
     suspend fun teamPlayers(teamId: String): List<TeamPlayerRow> =
         client.from("team_players")
@@ -145,7 +150,7 @@ class ClubRepository(private val client: SupabaseClient) {
 
     // ---- Seguir (D-19: los seguidores ven los partidos en vivo) ----
     suspend fun myFollows(): List<FollowRow> =
-        client.from("follows").select(Columns.raw("id,academy_id,team_id")).decodeRows()
+        if (guest) emptyList() else client.from("follows").select(Columns.raw("id,academy_id,team_id")).decodeRows()
 
     suspend fun followTeam(teamId: String) {
         client.from("follows").insert(buildJsonArray { add(buildJsonObject { put("team_id", teamId) }) })
@@ -162,7 +167,7 @@ class ClubRepository(private val client: SupabaseClient) {
     // ---- Equipos favoritos (migración 019): aparte de «Seguir», sin avisos ----
     // La política de fila devuelve solo los del usuario.
     suspend fun favoriteTeamIds(): Set<String> =
-        client.from("team_favorites").select(Columns.raw("team_id")).decodeRows<TeamFavoriteRow>().map { it.teamId }.toSet()
+        if (guest) emptySet() else client.from("team_favorites").select(Columns.raw("team_id")).decodeRows<TeamFavoriteRow>().map { it.teamId }.toSet()
 
     // Marca o desmarca; devuelve true si quedó marcado.
     suspend fun toggleTeamFavorite(teamId: String): Boolean =

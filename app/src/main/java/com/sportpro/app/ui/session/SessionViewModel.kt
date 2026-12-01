@@ -4,6 +4,7 @@ import com.sportpro.app.core.push.Push
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sportpro.app.core.AppContainer
+import com.sportpro.app.core.GuestMode
 import com.sportpro.app.core.data.UserContext
 import com.sportpro.app.core.data.friendlyMessage
 import com.sportpro.app.ui.feed.PostImages
@@ -81,6 +82,7 @@ class SessionViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun signOut() {
+        GuestMode.set(false)   // al cerrar sesión se vuelve a la pantalla de entrar
         forgetMedia()
         viewModelScope.launch {
             // Primero, con la sesión todavía abierta: este celular deja de recibir las push de la cuenta

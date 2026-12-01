@@ -154,6 +154,7 @@ fun ProfileMenuScreen(
     onNotificationSettings: () -> Unit = {},
     onBlocked: () -> Unit = {},
     onPlans: (academyId: String, name: String) -> Unit = { _, _ -> },
+    onOpenProfile: (String, String) -> Unit = { _, _ -> },
 ) {
     val container = LocalAppContainer.current
     val ctx by session.context.collectAsStateWithLifecycle()
@@ -240,23 +241,7 @@ fun ProfileMenuScreen(
                         onSignOut = { session.signOut() },
                         onDelete = { askDelete = true },
                     )
-                    MenuPage.ROLES -> {
-                        item {
-                            FlowRow(
-                                Modifier.padding(16.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                ctx?.memberships.orEmpty().forEach { m ->
-                                    Pill("${m.academy?.name ?: "Academia"} · ${roleLabel(m.role)}", MaterialTheme.colorScheme.secondary)
-                                }
-                                if (ctx?.isPlatformAdmin == true) Pill(stringResource(R.string.profile_superadmin), WarnAmber)
-                            }
-                        }
-                        if (ctx?.memberships.isNullOrEmpty() && ctx?.isPlatformAdmin != true) {
-                            item { EmptyState(stringResource(R.string.pm_roles_empty), stringResource(R.string.pm_roles_empty_sub)) }
-                        }
-                    }
+                    MenuPage.ROLES -> rolesPage(ctx, onOpenAcademy = { onOpenProfile("academy", it) }, onOpenTeam = { onOpenProfile("team", it) })
                     MenuPage.CHILDREN -> {
                         if (ctx?.isGuardianAccount == true) {
                             item { FamilyCodeCard(ui.guardianCode, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
@@ -373,7 +358,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.mainSections(
             GroupedRow(Icons.Rounded.Edit, TintAccount, stringResource(R.string.profile_editar_perfil), onEditProfile)
             GroupedRow(
                 Icons.Rounded.AccountBox, TintAccount, stringResource(R.string.profile_mis_academias_y_roles), { onPage(MenuPage.ROLES) },
-                trailing = "${ctx?.memberships.orEmpty().count { it.status == "active" }}", divider = false,
+                trailing = "${ctx?.memberships.orEmpty().filter { it.status == "active" }.distinctBy { it.academyId }.size}", divider = false,
             )
         }
     }

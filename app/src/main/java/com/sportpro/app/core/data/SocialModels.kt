@@ -59,6 +59,8 @@ data class FeedPost(
     @SerialName("can_report") val canReport: Boolean = false,
     val media: List<PostMedia> = emptyList(),
 ) {
+    /** Para todos: es la única que se puede abrir sin cuenta y, por eso, compartir fuera de la app. */
+    val isPublic: Boolean get() = visibility == PostAudience.PUBLIC.code
     val isSummary: Boolean get() = kind == "summary"
     val isVideo: Boolean get() = kind == "video"
     val canEdit: Boolean get() = isMine && !isSummary
@@ -178,6 +180,20 @@ data class PublicProfile(
     val admins: List<ProfilePerson> = emptyList(),
     val coaches: List<ProfilePerson> = emptyList(),
     val teams: List<ProfileTeam> = emptyList(),
+)
+
+/** Una fila de «Seguidores» o «Siguiendo». kind: user, player, academy o team. */
+@Serializable
+data class FollowEntry(
+    val kind: String = "user",
+    val id: String,
+    val name: String = "",
+    val username: String? = null,
+    val photo: String? = null,
+    val detail: String? = null,
+    @SerialName("i_follow") val iFollow: Boolean = false,
+    /** Solo se puede seguir a quien tiene cargo en un club. */
+    @SerialName("can_follow") val canFollow: Boolean = false,
 )
 
 /** Burbuja de Inicio. [liveMatchId] != null: está jugando ahora. kind: me, user, academy, team o player. */

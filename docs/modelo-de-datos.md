@@ -168,6 +168,7 @@ La app llama a funciones SQL (RPC) para todo lo que cambia datos sensibles. Las 
 | Cuentas y familia | `my_account`, `redeem_invitation`, `request_guardian_link`, `respond_guardian_link`, `create_child_player` |
 | Equipos | `team_join_code`, `request_team_join`, `respond_team_join`, `team_set_jersey`, `team_remove_player` |
 | Feed | `get_feed`, `toggle_post_like`, `add_post_comment`, `delete_post_comment` |
+| Invitados | `guest_directory`, `guest_matches` (y, sin sesión, `get_posts`, `public_profile`, `search_people`, `search_tags`) |
 | Mensajes | `chat_open`, `chat_send`, `chat_list`, `chat_messages`, `chat_answer`, `chat_unsend`, `chat_report`, `chat_people` |
 | Mensualidades | `fee_set_plan`, `fee_set_player`, `fee_generate_charges`, `fee_report_payment`, `fee_decide_payment`, `fee_statement` |
 | Documentos | `doc_register`, `doc_review`, `doc_list`, `doc_team_status` |

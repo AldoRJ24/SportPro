@@ -26,6 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -82,7 +83,7 @@ private fun Messages(ui: AuthUiState) {
 }
 
 @Composable
-fun LoginScreen(vm: AuthViewModel, onRegister: () -> Unit) {
+fun LoginScreen(vm: AuthViewModel, onRegister: () -> Unit, onGuest: (() -> Unit)? = null) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var email by rememberSaveable { mutableStateOf("") }
@@ -114,6 +115,13 @@ fun LoginScreen(vm: AuthViewModel, onRegister: () -> Unit) {
             },
             modifier = Modifier.fillMaxWidth(),
         ) { Text(stringResource(R.string.auth_me_invitaron_escanear_qr)) }
+        if (onGuest != null) {
+            FilledTonalButton(onClick = onGuest, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text(stringResource(R.string.guest_enter)) }
+            Text(
+                stringResource(R.string.guest_enter_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 }
 

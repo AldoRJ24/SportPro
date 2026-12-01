@@ -61,7 +61,7 @@ import com.sportpro.app.ui.components.EmptyState
 import com.sportpro.app.ui.components.ErrorBox
 import com.sportpro.app.ui.components.LoadingBox
 import com.sportpro.app.ui.components.Pill
-import com.sportpro.app.ui.tryouts.TryoutsEntryCard
+import com.sportpro.app.ui.navigation.LocalGuestGate
 import com.sportpro.app.ui.components.SectionHeader
 import com.sportpro.app.ui.components.SearchField
 import com.sportpro.app.ui.components.SpScaffold
@@ -153,14 +153,14 @@ class ExploreViewModel(private val container: AppContainer) : ViewModel() {
 }
 
 /**
- * Explorar: entrada a los avisos de pruebas (con filtros reales) y buscador de academias y
- * equipos verificados para seguirlos.
+ * Explorar: buscador de personas, hashtags, academias y equipos verificados para seguirlos.
  */
 @Composable
-fun ExploreScreen(onBell: () -> Unit, onFollowChanged: () -> Unit, onTryouts: () -> Unit = {}, onOpenProfile: (String, String) -> Unit = { _, _ -> }, onOpenTag: (String) -> Unit = {}) {
+fun ExploreScreen(onBell: () -> Unit, onFollowChanged: () -> Unit, onOpenProfile: (String, String) -> Unit = { _, _ -> }, onOpenTag: (String) -> Unit = {}) {
     val container = LocalAppContainer.current
     val vm: ExploreViewModel = viewModel { ExploreViewModel(container) }
     val ui by vm.ui.collectAsStateWithLifecycle()
+    val gate = LocalGuestGate.current
     var query by rememberSaveable { mutableStateOf("") }
     var people by remember { mutableStateOf<List<PersonHit>>(emptyList()) }
     var tags by remember { mutableStateOf<List<TagHit>>(emptyList()) }
@@ -170,7 +170,7 @@ fun ExploreScreen(onBell: () -> Unit, onFollowChanged: () -> Unit, onTryouts: ()
         people = if (text.length < 2 || text.startsWith("#")) emptyList() else runCatching { container.profiles.searchPeople(text) }.getOrDefault(emptyList())
         tags = if (text.startsWith("@")) emptyList() else runCatching { container.profiles.searchTags(text) }.getOrDefault(emptyList())
     }
-    SpScaffold(title = stringResource(R.string.explore_explorar), isTab = true, actions = { BellAction(onBell) }) { pad ->
+    SpScaffold(title = stringResource(R.string.explore_explorar), isTab = true, actions = { if (gate == null) BellAction(onBell) }) { pad ->
         when {
             ui.loading && ui.academies.isEmpty() -> LoadingBox(Modifier.padding(pad))
             ui.error != null && ui.academies.isEmpty() -> ErrorBox(ui.error!!, onRetry = vm::load, modifier = Modifier.padding(pad))
@@ -221,8 +221,6 @@ fun ExploreScreen(onBell: () -> Unit, onFollowChanged: () -> Unit, onTryouts: ()
                             }
                         }
                     }
-                    // Avisos de pruebas: pantalla propia con filtros por categoría, posición, fecha y distrito
-                    item { TryoutsEntryCard(onClick = onTryouts) }
                     ui.message?.let { item { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp)) } }
                     // Mis equipos favoritos, arriba y a mano (solo sin búsqueda, para no repetirlos)
                     val favoriteTeams = ui.teams.filter { it.id in ui.favorites }
@@ -242,7 +240,7 @@ fun ExploreScreen(onBell: () -> Unit, onFollowChanged: () -> Unit, onTryouts: ()
                             subtitle = listOfNotNull(a.city, if (a.status == "verified") stringResource(R.string.explore_verificada) else null).joinToString(" · "),
                             verified = a.status == "verified",
                             following = following,
-                            onToggle = { vm.toggleAcademy(a, onFollowChanged) },
+                            onToggle = { if (gate != null) gate(null) else vm.toggleAcademy(a, onFollowChanged) },
                             crestPath = a.crestPath,
                             onOpen = { onOpenProfile("academy", a.id) },
                         )
@@ -260,16 +258,17 @@ fun ExploreScreen(onBell: () -> Unit, onFollowChanged: () -> Unit, onTryouts: ()
 /** Fila de un equipo: datos, estrella de favorito y «Seguir». */
 @Composable
 private fun TeamRowCard(t: TeamRef, ui: ExploreUi, vm: ExploreViewModel, onFollowChanged: () -> Unit, onOpen: () -> Unit) {
+    val gate = LocalGuestGate.current
     FollowRowCard(
         title = t.name,
         goldId = t.id,
         subtitle = listOfNotNull(t.category, ui.academies.firstOrNull { it.id == t.academyId }?.name).joinToString(" · "),
         verified = false,
         following = ui.follows.any { it.teamId == t.id },
-        onToggle = { vm.toggleTeam(t, onFollowChanged) },
+        onToggle = { if (gate != null) gate(null) else vm.toggleTeam(t, onFollowChanged) },
         crestPath = t.crestPath,
         favorite = t.id in ui.favorites,
-        onFavorite = { vm.toggleFavorite(t) },
+        onFavorite = { if (gate != null) gate(null) else vm.toggleFavorite(t) },
         onOpen = onOpen,
     )
 }

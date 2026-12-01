@@ -250,7 +250,9 @@ class VoiceViewModel(
     /** Hace lo que pide la IA y devuelve qué debe decir. Aquí se decide todo, no en la IA. */
     private suspend fun answer(call: LiveCall): JsonObject = when (call.name) {
         "actualizar_partido" -> {
-            val p = LiveProtocol.toParse(call.args)
+            // La transcripción de lo último que dijo puede llegar un instante después de la petición
+            withTimeoutOrNull(600) { while (heardTurn.isBlank()) delay(50) }
+            val p = VoiceBrain.fillGaps(LiveProtocol.toParse(call.args), draft, heardTurn, LocalDate.now(VoiceBrain.LIMA))
             if (!p.hasData) {
                 LiveProtocol.result("sin_datos", AppText.get(R.string.voice_not_understood) + " " + (pending?.text ?: AppText.get(R.string.voice_ask_home)))
             } else {
@@ -268,7 +270,7 @@ class VoiceViewModel(
     }
 
     private fun stepResult(step: VoiceStep?): JsonObject = when (step) {
-        is VoiceStep.Ask -> LiveProtocol.result("falta_un_dato", step.text, step.options.map { it.label })
+        is VoiceStep.Ask -> LiveProtocol.result("falta_un_dato", step.text, step.options.map { it.label }, known = world?.let { VoiceBrain.known(draft, it) }.orEmpty())
         is VoiceStep.Confirm -> {
             heardSinceSummary = ""
             // Lo que se creará queda ESCRITO en pantalla, exacto, aunque la voz se equivoque al leerlo

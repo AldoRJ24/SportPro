@@ -64,6 +64,8 @@ android {
         buildConfigField("String", "UPDATE_BASE", "\"${providers.gradleProperty("updateBase").getOrElse("https://github.com/AldoRJ24/SportPro/releases")}\"")
         // Dirección de la página del árbitro publicada en Vercel (no es secreta)
         buildConfigField("String", "REFEREE_WEB_URL", "\"${localProps.getProperty("REFEREE_WEB_URL", "")}\"")
+        // Los enlaces de publicaciones de esa página abren la app directamente
+        manifestPlaceholders["webHost"] = Regex("^https://([^/]+)").find(localProps.getProperty("REFEREE_WEB_URL", "").trim())?.groupValues?.get(1) ?: "sportpro.invalid"
     }
 
     signingConfigs {

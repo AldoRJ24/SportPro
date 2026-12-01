@@ -39,6 +39,7 @@ select pg_temp.expect_none(
 
 -- 3) anon solo puede ejecutar una LISTA CERRADA de funciones:
 --    · check_invitation: valida el código de invitación antes de registrarse;
+--    · las de lectura de invitado (migración 037): publicaciones para todos, clubes y partidos públicos;
 --    · referee_*: la página web del árbitro, que no tiene cuenta. Cada una exige el código
 --      secreto del QR (migración 016).
 select pg_temp.expect_none(
@@ -46,8 +47,17 @@ select pg_temp.expect_none(
      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and has_function_privilege('anon', p.oid, 'execute')
       and p.proname not in ('check_invitation', 'referee_match', 'referee_record_event',
-                            'referee_change_state', 'referee_void_event')),
-  'anon solo puede ejecutar check_invitation y las 4 funciones del árbitro');
+                            'referee_change_state', 'referee_void_event',
+                            'get_posts', 'public_profile', 'search_people', 'search_tags', 'resolve_username',
+                            'can_view_post', 'can_view_post_file', 'guest_directory', 'guest_matches')),
+  'anon solo puede ejecutar la lista cerrada: invitación, árbitro y lectura de invitado');
+
+-- 3c) En Storage, anon solo lee (nunca sube, cambia ni borra) y solo del bucket de publicaciones
+select pg_temp.expect_none(
+  (select string_agg(polname, ', ') from pg_policy
+    where polrelid = 'storage.objects'::regclass and 'anon'::regrole = any (polroles)
+      and (polname <> 'post_media_guest_select' or polcmd <> 'r')),
+  'anon solo lee archivos de publicaciones');
 
 -- 3b) La tabla de enlaces del árbitro no se lee ni se escribe desde la app: el código secreto
 --     solo sale por referee_link_get, y solo para el DT del partido

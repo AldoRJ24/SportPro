@@ -94,6 +94,8 @@ fun ProfileScreen(
     onOpenProfile: (String, String) -> Unit,
     onOpenPost: (String) -> Unit,
     onCreatePost: () -> Unit,
+    /** Abre «Seguidores» (false) o «Siguiendo» (true). */
+    onFollows: (Boolean) -> Unit,
 ) {
     val container = LocalAppContainer.current
     val context = LocalContext.current
@@ -157,8 +159,8 @@ fun ProfileScreen(
                     ) { Avatar(ctx?.displayName ?: "?", ctx?.profile?.avatarPath, size = 84.dp) }
                     Row(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceEvenly) {
                         if (showMine) Count(counts.posts, stringResource(R.string.profile_count_posts))
-                        Count(counts.followers, stringResource(R.string.pp_followers))
-                        Count(counts.following, stringResource(R.string.pp_following))
+                        Count(counts.followers, stringResource(R.string.pp_followers)) { onFollows(false) }
+                        Count(counts.following, stringResource(R.string.pp_following)) { onFollows(true) }
                         Count(counts.likes, stringResource(R.string.pp_likes))
                     }
                 }
@@ -315,8 +317,9 @@ fun ProfileScreen(
 }
 
 @Composable
-private fun Count(value: Int, label: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+private fun Count(value: Int, label: String, onClick: (() -> Unit)? = null) {
+    val tap = if (onClick == null) Modifier else Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick)
+    Column(tap.padding(horizontal = 4.dp, vertical = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text("$value", style = MaterialTheme.typography.titleLarge)
         Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }

@@ -38,6 +38,19 @@ object LocalVoiceParser {
     fun parse(heard: String, pending: VoiceField?, today: LocalDate): VoiceParse {
         var t = " " + digits(heard) + " "
 
+        // ---- «Dentro de hora y media», «en 45 minutos», «en un par de horas» (antes que la hora: «y media» también es hora)
+        var inMinutes: Int? = null
+        Regex(" (?:dentro de|de aqui a|en) (?:unos |unas )?(?:(media hora)|(?:(un par de|\\d{1,3}) )?(horas?|minutos|min)(?: y (media|cuarto|\\d{1,2})(?: minutos| min)?)?) ").find(t)?.let { m ->
+            val (half, count, unit, extra) = m.destructured
+            val n = when { count.isEmpty() -> 1; count == "un par de" -> 2; else -> count.toInt() }
+            inMinutes = when {
+                half.isNotEmpty() -> 30
+                unit.startsWith("min") -> if (count.isEmpty()) null else n
+                else -> n * 60 + when (extra) { "" -> 0; "media" -> 30; "cuarto" -> 15; else -> extra.toInt() }
+            }
+            if (inMinutes != null) t = t.replace(m.value, " ")
+        }
+
         // ---- Hora (se saca primero: «de la mañana» no es «mañana»)
         var time: LocalTime? = null
         val tm = Regex(" (?:a las |a la |las |a )?(\\d{1,2})(?: ?: ?(\\d{2})| y (media|cuarto))? ?(de la manana|de la tarde|de la noche|del mediodia|am|a m|pm|p m|en punto)? ")
@@ -140,12 +153,13 @@ object LocalVoiceParser {
         val academy = Regex(" (?:academia|club) (.+)$").find(" $awayPart ")?.groupValues?.get(1)?.trim()?.ifEmpty { null }
         val awayNoAcademy = awayPart.replace(Regex(" ?(?:de la |de |del )?(?:academia|club) .+$"), " ")
 
-        val anyData = listOf(date, time, format, minutes, venue, category(homePart), category(awayPart)).any { it != null } ||
+        val anyData = listOf(inMinutes, date, time, format, minutes, venue, category(homePart), category(awayPart)).any { it != null } ||
             clean(homePart) != null || clean(awayPart) != null
         return VoiceParse(
             intent = if (anyData) "answer" else "other",
             date = date?.toString(),
             time = time?.let { "%02d:%02d".format(it.hour, it.minute) },
+            inMinutes = inMinutes,
             homeTeam = clean(homePart),
             homeCategory = category(homePart),
             awayTeam = clean(awayNoAcademy),

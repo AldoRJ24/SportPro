@@ -32,6 +32,10 @@ data class TeamRef(
     val hasOwnPhoto: Boolean get() = crestPath?.startsWith("teams/") == true
 }
 
+/** Lo que ve un invitado al explorar. */
+@Serializable
+data class GuestDirectory(val academies: List<AcademyRef> = emptyList(), val teams: List<TeamRef> = emptyList())
+
 @Serializable
 data class MatchRow(
     val id: String,

@@ -1,6 +1,11 @@
 package com.sportpro.app.ui.navigation
 
-import com.sportpro.app.ui.feed.LocalSharePost
+import com.sportpro.app.ui.feed.LocalPostSharing
+import com.sportpro.app.ui.feed.PostSharing
+import com.sportpro.app.ui.feed.sharePostLink
+import com.sportpro.app.core.PostLinks
+import com.sportpro.app.core.data.FeedPost
+import androidx.compose.ui.platform.LocalContext
 import com.sportpro.app.ui.chat.SharePostSheet
 import com.sportpro.app.ui.chat.ChatScreen
 import com.sportpro.app.ui.chat.ChatListScreen
@@ -92,6 +97,7 @@ import com.sportpro.app.ui.notifications.NotificationSettingsScreen
 import com.sportpro.app.ui.notifications.NotificationsScreen
 import com.sportpro.app.ui.profile.AddChildScreen
 import com.sportpro.app.ui.profile.EditProfileScreen
+import com.sportpro.app.ui.profile.FollowListScreen
 import com.sportpro.app.ui.profile.PlayerStatsScreen
 import com.sportpro.app.ui.profile.ProfileMenuScreen
 import com.sportpro.app.ui.profile.ProfileScreen
@@ -123,7 +129,7 @@ import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 
 /** Pestaña del menú inferior. Los iconos se eligen dentro de la composición (necesitan pintarse). */
-private data class Tab(
+internal data class Tab(
     val route: Any,
     val isCurrent: (NavDestination) -> Boolean,
     val label: String,
@@ -133,7 +139,7 @@ private data class Tab(
  * Cuatro pestañas (el Calendario ahora se abre desde Perfil). Con «+» en el centro quedan dos a
  * cada lado, así el botón del DT queda en el medio exacto de la barra.
  */
-private val tabs = listOf(
+internal val tabs = listOf(
     Tab(HomeRoute, { it.hasRoute<HomeRoute>() }, AppText.get(R.string.main_shell_inicio)),
     Tab(MatchesRoute, { it.hasRoute<MatchesRoute>() }, AppText.get(R.string.main_shell_partidos)),
     Tab(ExploreRoute, { it.hasRoute<ExploreRoute>() }, AppText.get(R.string.main_shell_explorar)),
@@ -142,7 +148,7 @@ private val tabs = listOf(
 
 /** Icono relleno (pestaña elegida) y de contorno (sin elegir), como los símbolos de iOS. */
 @Composable
-private fun tabIcons(route: Any): Pair<Painter, Painter> = when (route) {
+internal fun tabIcons(route: Any): Pair<Painter, Painter> = when (route) {
     HomeRoute -> rememberVectorPainter(Icons.Filled.Home) to rememberVectorPainter(Icons.Outlined.Home)
     ExploreRoute -> rememberVectorPainter(Icons.Filled.Search) to rememberVectorPainter(Icons.Outlined.Search)
     ProfileRoute -> rememberVectorPainter(Icons.Filled.Person) to rememberVectorPainter(Icons.Outlined.Person)
@@ -158,8 +164,9 @@ private fun tabIcons(route: Any): Pair<Painter, Painter> = when (route) {
 fun MainShell(session: SessionViewModel) {
     val container = LocalAppContainer.current
     val nav = rememberNavController()
-    val matchesVm: MatchesViewModel = viewModel { MatchesViewModel(container) }
     val ctx by session.context.collectAsStateWithLifecycle()
+    // Una lista por cuenta: sin la clave, al cambiar de cuenta se quedaba con los partidos (o la lista vacía) de la anterior
+    val matchesVm: MatchesViewModel = viewModel(key = "matches-${ctx?.userId}") { MatchesViewModel(container) }
     val backStack by nav.currentBackStackEntryAsState()
     val destination = backStack?.destination
     val showBar = tabs.any { t -> destination?.hierarchy?.any { t.isCurrent(it) } == true }
@@ -194,7 +201,7 @@ fun MainShell(session: SessionViewModel) {
     // Quien tiene cargo de entrenador o administrador en un club puede publicar (el servidor lo confirma al subir)
     val canPublish = ctx?.let { c -> c.staffTeamIds.isNotEmpty() || c.roles.any { it == "adm" || it == "dt" } } == true
     // Contador de la campana (tiempo real) + invitación abierta cuando ya hay sesión iniciada
-    val shellFamily: FamilyViewModel = viewModel(key = "shell-family") { FamilyViewModel(container) }
+    val shellFamily: FamilyViewModel = viewModel(key = "shell-family-${ctx?.userId}") { FamilyViewModel(container) }
     val familyUi by shellFamily.ui.collectAsStateWithLifecycle()
     LaunchedEffect(ctx) { shellFamily.load(ctx) }
     val pendingInvite by InviteLinks.pending.collectAsStateWithLifecycle()
@@ -215,6 +222,8 @@ fun MainShell(session: SessionViewModel) {
     // Push: este celular se registra para la cuenta abierta; y si se tocó una notificación de Android,
     // se abre su destino en cuanto los avisos están cargados
     LaunchedEffect(ctx?.userId) { if (ctx != null) Push.register(container.app) }
+    // Mensualidades: si la de este mes ya toca, se crea y llega su aviso
+    LaunchedEffect(ctx?.userId, ctx?.children) { if (ctx != null) runCatching { container.fees.syncMine() } }
     val pendingPush by PushLinks.pending.collectAsStateWithLifecycle()
     LaunchedEffect(pendingPush, familyUi.notifications) {
         val id = pendingPush ?: return@LaunchedEffect
@@ -232,7 +241,11 @@ fun MainShell(session: SessionViewModel) {
     val inboxUi by inbox.ui.collectAsStateWithLifecycle()
     LaunchedEffect(inbox, ctx?.memberships, ctx?.children) { if (ctx != null) inbox.start() }
     val newMessage = remember(inboxUi.chats) { inboxUi.chats.firstOrNull { it.unread > 0 && !it.lastMine && !it.muted && it.id != Push.openChat }?.let(::chatNotice) }
-    var sharing by rememberSaveable { mutableStateOf<String?>(null) }
+    var sharing by remember { mutableStateOf<FeedPost?>(null) }
+    val context = LocalContext.current
+    // Enlace de una publicación compartida
+    val pendingPost by PostLinks.pending.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingPost) { PostLinks.consume()?.let { nav.navigate(PostRoute(it)) { launchSingleTop = true } } }
     val sharedText = stringResource(R.string.chat_shared)
     var shellNotice by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(shellNotice) {
@@ -284,7 +297,11 @@ fun MainShell(session: SessionViewModel) {
         LocalBottomBarInset provides barInset,
         LocalPhotoZoom provides photoZoom,
         LocalVideoViewer provides videoViewer,
-        LocalSharePost provides if (inboxUi.canUse == true) ({ id -> sharing = id }) else null,
+        // Con mensajes: hoja «Enviar a…»; sin mensajes (jugadores): solo compartir el enlace de lo que es para todos
+        LocalPostSharing provides remember(inboxUi.canUse) {
+            val chats = inboxUi.canUse == true
+            PostSharing(chats) { post -> if (chats) sharing = post else sharePostLink(context, post) }
+        },
     ) {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Box(
@@ -366,7 +383,6 @@ fun MainShell(session: SessionViewModel) {
                     ExploreScreen(
                         onBell = onBell,
                         onFollowChanged = { matchesVm.refresh(true) },
-                        onTryouts = { nav.navigate(TryoutsRoute) },
                         onOpenProfile = openProfile,
                         onOpenTag = openTag,
                     )
@@ -404,6 +420,15 @@ fun MainShell(session: SessionViewModel) {
                         onOpenProfile = openProfile,
                         onOpenPost = openPost,
                         onCreatePost = { nav.navigate(CreatePostRoute()) },
+                        onFollows = { following -> nav.navigate(FollowListRoute(following)) },
+                    )
+                }
+                composable<FollowListRoute> { entry ->
+                    FollowListScreen(
+                        title = ctx?.displayName.orEmpty(),
+                        startAtFollowing = entry.toRoute<FollowListRoute>().following,
+                        onBack = { nav.popBackStack() }, onOpenProfile = openProfile, onOpenPlayer = openPlayer,
+                        onChanged = { matchesVm.refresh(true) },
                     )
                 }
                 composable<ProfileMenuRoute> {
@@ -428,6 +453,7 @@ fun MainShell(session: SessionViewModel) {
                         onPlans = { id, name -> nav.navigate(SubscriptionRoute(id, name)) },
                         onNotificationSettings = { nav.navigate(NotificationSettingsRoute) },
                         onBlocked = { nav.navigate(BlockedAccountsRoute) },
+                        onOpenProfile = openProfile,
                     )
                 }
                 // ---- Documentos: plantel del equipo → documentos de un jugador ----
@@ -648,10 +674,10 @@ private fun chatNotice(c: ChatRow) = NotificationRow(
 )
 
 /** ¿El cambio es de una pestaña a otra? (no hay «adelante» ni «atrás») */
-private fun betweenTabs(from: NavDestination, to: NavDestination): Boolean =
+internal fun betweenTabs(from: NavDestination, to: NavDestination): Boolean =
     tabs.any { it.isCurrent(from) } && tabs.any { it.isCurrent(to) }
 
-private fun NavHostController.navigateToTab(route: Any) {
+internal fun NavHostController.navigateToTab(route: Any) {
     navigate(route) {
         popUpTo(graph.findStartDestination().id) { saveState = true }
         launchSingleTop = true

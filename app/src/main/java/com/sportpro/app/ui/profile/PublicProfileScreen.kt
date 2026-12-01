@@ -77,6 +77,7 @@ import com.sportpro.app.ui.components.TeamCrest
 import com.sportpro.app.ui.components.TeamName
 import com.sportpro.app.ui.components.roleLabel
 import com.sportpro.app.ui.feed.FeedViewModel
+import com.sportpro.app.ui.navigation.LocalGuestGate
 import com.sportpro.app.ui.feed.postGrid
 import com.sportpro.app.ui.navigation.LocalAppContainer
 import com.sportpro.app.ui.theme.BrandBlue
@@ -196,6 +197,7 @@ fun PublicProfileScreen(
         onPauseOrDispose { }
     }
     val p = ui.profile
+    val gate = LocalGuestGate.current
     var blocking by rememberSaveable { mutableStateOf(false) }
     SpScaffold(
         title = p?.username ?: p?.name ?: stringResource(R.string.public_profile), onBack = onBack, snackbarHostState = snack,
@@ -220,7 +222,7 @@ fun PublicProfileScreen(
             else -> LazyColumn(contentPadding = PaddingValues(top = pad.calculateTopPadding(), bottom = pad.calculateBottomPadding() + 32.dp)) {
                 item {
                     ProfileHeader(
-                        p, onFollow = vm::toggleFollow, onEditBio = { editing = true }, onOpenPlayer = onOpenPlayer, onOpenMatch = onOpenMatch,
+                        p, onFollow = { if (gate != null) gate(null) else vm.toggleFollow() }, onEditBio = { editing = true }, onOpenPlayer = onOpenPlayer, onOpenMatch = onOpenMatch,
                         onMessage = if (ui.canMessage > 0 && !p.iBlocked) ({ vm.openChat(onOpenChat) }) else null,
                     )
                 }

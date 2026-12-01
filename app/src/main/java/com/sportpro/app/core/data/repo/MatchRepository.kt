@@ -86,6 +86,9 @@ class MatchRepository(private val client: SupabaseClient) {
             order("scheduled_at", Order.DESCENDING)
         }.decodeRows()
 
+    /** Partidos públicos para quien mira sin cuenta (migración 037). */
+    suspend fun guestMatches(): List<MatchRow> = client.postgrest.rpc("guest_matches").decodeRows()
+
     // Marca o desmarca un partido como favorito. Devuelve true si quedó marcado.
     suspend fun toggleFavorite(matchId: String): Boolean =
         client.postgrest.rpc("toggle_match_favorite", buildJsonObject { put("p_match", matchId) }).decodeScalar()

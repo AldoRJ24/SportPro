@@ -19,6 +19,11 @@ import kotlinx.serialization.json.put
  */
 class FeeRepository(private val client: SupabaseClient) {
 
+    /** Al abrir la app: crea la mensualidad del mes si ya toca y avisa de las que aún no conozco (migración 039). */
+    suspend fun syncMine() {
+        client.postgrest.rpc("fee_sync_mine")
+    }
+
     // ---- Lectura ----
 
     /** Equipos que gestiono con su deuda, vencidos y pagos por confirmar. */

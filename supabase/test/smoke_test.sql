@@ -1575,8 +1575,6 @@ select pg_temp.expect_eq((select count(*) from public.posts where author_id = 'a
 rollback;
 select pg_temp.as_su();
 set role anon;
-select pg_temp.expect_fail($$select * from public.get_posts()$$, 'anon no lee publicaciones');
-select pg_temp.expect_fail($$select public.public_profile('user', 'a0000000-0000-0000-0000-000000000003')$$, 'anon no ve perfiles');
 select pg_temp.expect_fail($$select * from public.story_bar()$$, 'anon no ve la franja');
 reset role;
 
@@ -1690,7 +1688,6 @@ select pg_temp.expect_eq((select user_id from public.device_tokens), 'a0000000-0
 set role anon;
 select pg_temp.expect_fail($$select * from public.push_claim(gen_random_uuid())$$, 'anon no pide tokens');
 select pg_temp.expect_fail($$select * from public.get_stories('user', gen_random_uuid())$$, 'anon no ve historias');
-select pg_temp.expect_fail($$select * from public.search_people('diego')$$, 'anon no busca personas');
 reset role;
 
 select pg_temp.as_su();
@@ -1826,6 +1823,90 @@ select pg_temp.expect_eq((select public from storage.buckets where id = 'chat-me
 set role anon;
 select pg_temp.expect_fail($$select * from public.chat_list()$$, 'anon no ve chats');
 select pg_temp.expect_fail($$select public.chat_open('a0000000-0000-0000-0000-000000000003')$$, 'anon no abre chats');
+reset role;
+
+-- ===== Invitado sin cuenta (migración 037) =====
+select pg_temp.as_su();
+select set_config('t.pub', (select id::text from public.posts where audience = 'public' and kind <> 'summary' and deleted_at is null limit 1), false) is not null;
+select set_config('t.priv', (select id::text from public.posts where audience <> 'public' and kind <> 'summary' and deleted_at is null limit 1), false) is not null;
+select set_config('t.file', (select coalesce(min(pm.path), 'x/y/z.jpg') from public.post_media pm join public.posts p on p.id = pm.post_id where p.audience <> 'public'), false) is not null;
+update public.matches set visibility = 'public' where id = (select id from public.matches where status = 'finished' limit 1);
+set role anon;
+select pg_temp.expect_eq((select count(*) from public.get_posts())::int > 0, true, 'el invitado ve publicaciones');
+select pg_temp.expect_eq((select count(*) from public.get_posts('home', null, null, 60) where visibility <> 'public')::int, 0, 'pero solo las que son para todos');
+select pg_temp.expect_eq((select count(*) from public.get_posts('one', current_setting('t.pub')::uuid))::int, 1, 'abre una publicación compartida');
+select pg_temp.expect_eq((select count(*) from public.get_posts('one', current_setting('t.priv')::uuid))::int, 0, 'una del club no se abre con el enlace');
+select pg_temp.expect_eq((select count(*) from public.get_posts('saved_other'))::int, 0, 'no tiene guardados');
+select pg_temp.expect_eq(public.can_view_post_file(current_setting('t.file')), false, 'ni ve los archivos de una publicación del club');
+select pg_temp.expect_eq((select bool_or(is_mine or can_moderate or liked or saved) from public.get_posts('home', null, null, 60)), false, 'nada es suyo');
+select pg_temp.expect_eq(public.public_profile('academy', 'b0000000-0000-0000-0000-000000000001')->>'name', 'Academia Demo', 've un club verificado');
+select pg_temp.expect_eq(public.public_profile('user', 'a0000000-0000-0000-0000-000000000003')->>'name', 'Diego DT', 've a un entrenador');
+select pg_temp.expect_eq(public.public_profile('user', 'a0000000-0000-0000-0000-000000000003')->>'can_edit', 'false', 'sin poder editarlo');
+select pg_temp.expect_fail($$select public.public_profile('user', 'a0000000-0000-0000-0000-000000000005')$$, 'no ve el perfil de una apoderada');
+select pg_temp.expect_fail($$select public._public_profile('user', 'a0000000-0000-0000-0000-000000000005')$$, 'ni por la función interna');
+select pg_temp.expect_eq((select count(*) from public.search_people('diego'))::int > 0, true, 'busca entrenadores');
+select pg_temp.expect_eq((select count(*) from public.search_people('paola'))::int, 0, 'pero no apoderados');
+select pg_temp.expect_eq(jsonb_array_length(public.guest_directory()->'teams') > 0, true, 've los equipos');
+select pg_temp.expect_eq(public.guest_directory()::text like '%join_code%', false, 'sin sus códigos');
+select pg_temp.expect_eq((select bool_and(g->>'visibility' = 'public') from public.guest_matches() g), true, 've partidos públicos');
+select pg_temp.expect_eq((select count(*) from public.guest_matches() g where g->>'venue' is not null)::int, 0, 'sin la sede');
+select pg_temp.expect_fail($$select * from public.profiles$$, 'no lee perfiles');
+select pg_temp.expect_fail($$select * from public.players$$, 'no lee jugadores');
+select pg_temp.expect_fail($$select * from public.matches$$, 'no lee la tabla de partidos');
+select pg_temp.expect_fail(format($$select * from public.get_post_comments(%L)$$, current_setting('t.pub')), 'los comentarios piden cuenta');
+select pg_temp.expect_fail(format($$select public.toggle_post_like(%L)$$, current_setting('t.pub')), 'el me gusta pide cuenta');
+select pg_temp.expect_fail(format($$select public.add_post_comment(%L, 'hola')$$, current_setting('t.pub')), 'comentar pide cuenta');
+select pg_temp.expect_fail($$select public.toggle_follow('academy', 'b0000000-0000-0000-0000-000000000001')$$, 'seguir pide cuenta');
+select pg_temp.expect_fail($$select * from public.get_stories('user', 'a0000000-0000-0000-0000-000000000003')$$, 'las historias piden cuenta');
+select pg_temp.expect_fail($$select public.get_roster_photos(gen_random_uuid())$$, 'los jugadores piden cuenta');
+reset role;
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000006');
+select pg_temp.expect_eq(public.can_view_post(current_setting('t.priv')::uuid), false, 'con sesión la regla no cambia: un extraño no ve lo del club');
+
+-- ===== Partidos de quienes sigo, mensualidades y listas de seguidores (migración 039) =====
+select pg_temp.as_su();
+delete from public.follows where user_id = 'a0000000-0000-0000-0000-000000000006';
+delete from public.profile_follows where user_id = 'a0000000-0000-0000-0000-000000000006';
+delete from public.player_follows where user_id = 'a0000000-0000-0000-0000-000000000006';
+delete from public.match_favorites where user_id = 'a0000000-0000-0000-0000-000000000006';
+delete from public.user_blocks;
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000006');
+select pg_temp.expect_eq((select count(*) from public.my_matches() where by_follow)::int, 0, 'sin seguir a nadie no hay partidos por seguir');
+select public.toggle_follow('user', 'a0000000-0000-0000-0000-000000000003') is not null;
+select pg_temp.expect_eq((select count(*) from public.my_matches() where by_follow)::int > 0, true, 'al seguir al entrenador llegan los partidos de sus equipos');
+select pg_temp.expect_eq((select bool_and(public.can_view_match(match_id)) from public.my_matches()), true, 'solo los que puede ver');
+select pg_temp.expect_eq((select string_agg(kind || ':' || name, ',') from public.my_follow_list('following')), 'user:Diego DT', 'a quién sigo');
+select pg_temp.expect_eq((select count(*) from public.my_follow_list('following', 'zzz'))::int, 0, 'con búsqueda');
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000003');
+select pg_temp.expect_eq((select bool_or(id = 'a0000000-0000-0000-0000-000000000006' and not can_follow) from public.my_follow_list('followers')), true, 'quién me sigue');
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000007');
+select pg_temp.expect_eq((select count(*) from public.my_follow_list('followers') where id = 'a0000000-0000-0000-0000-000000000006')::int, 0, 'cada quien ve solo sus listas');
+
+-- Mensualidad: se crea sola, avisa una vez a quien paga y también a quien se vincula después
+select pg_temp.as_su();
+insert into public.players (id, first_name, last_name, birth_date) values ('d9900009-0000-0000-0000-000000000001', 'Mayor', 'Prueba', (current_date - interval '20 years')::date),
+  ('d9900009-0000-0000-0000-000000000002', 'Menor', 'Prueba', (current_date - interval '14 years')::date);
+update public.players set user_id = 'a0000000-0000-0000-0000-000000000006' where id = 'd9900009-0000-0000-0000-000000000001';
+update public.teams set max_age = 60 where id = 'c0000000-0000-0000-0000-000000000001';
+insert into public.team_players (team_id, player_id, jersey_number) values ('c0000000-0000-0000-0000-000000000001', 'd9900009-0000-0000-0000-000000000001', 81), ('c0000000-0000-0000-0000-000000000001', 'd9900009-0000-0000-0000-000000000002', 82);
+insert into public.fee_players (team_id, player_id, active) values ('c0000000-0000-0000-0000-000000000001', 'd9900009-0000-0000-0000-000000000001', true), ('c0000000-0000-0000-0000-000000000001', 'd9900009-0000-0000-0000-000000000002', true);
+select pg_temp.expect_eq(public._fee_create_due() >= 2, true, 'la mensualidad del mes se crea sola');
+select pg_temp.expect_eq(public._fee_create_due(), 0, 'sin repetirse');
+select pg_temp.expect_eq((select count(*) from public.notifications where user_id = 'a0000000-0000-0000-0000-000000000006' and kind = 'fee_charge' and data->>'player_id' = 'd9900009-0000-0000-0000-000000000001')::int, 1, 'el jugador mayor de edad recibe el aviso');
+select pg_temp.expect_eq((select count(*) from public.notifications where kind = 'fee_charge' and data->>'player_id' = 'd9900009-0000-0000-0000-000000000002')::int, 0, 'nadie paga por el menor todavía');
+insert into public.guardian_player_links (guardian_user_id, player_id, status) values ('a0000000-0000-0000-0000-000000000005', 'd9900009-0000-0000-0000-000000000002', 'approved');
+select pg_temp.as_user('a0000000-0000-0000-0000-000000000005');
+select public.set_notification_pref('payments', true);
+select public.fee_sync_mine();
+select public.fee_sync_mine();
+select pg_temp.expect_eq((select count(*) from public.notifications where kind = 'fee_charge' and data->>'player_id' = 'd9900009-0000-0000-0000-000000000002')::int, 1, 'quien se vincula después se entera, una sola vez');
+select pg_temp.expect_eq((select title from public.notifications where kind = 'fee_charge' and data->>'player_id' = 'd9900009-0000-0000-0000-000000000002'), 'Mensualidad disponible', 'con un texto claro');
+select pg_temp.expect_fail($$select public._fee_create_due()$$, 'la app no crea cobros de todos');
+select pg_temp.expect_fail($$select public._fee_daily()$$, 'ni ejecuta la tarea diaria');
+select pg_temp.as_su();
+set role anon;
+select pg_temp.expect_fail($$select public.fee_sync_mine()$$, 'anon no revisa mensualidades');
+select pg_temp.expect_fail($$select * from public.my_follow_list('followers')$$, 'anon no ve listas de seguidores');
 reset role;
 
 select pg_temp.as_su();

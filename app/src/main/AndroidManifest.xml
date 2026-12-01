@@ -77,6 +77,28 @@
                     android:host="team"
                     android:scheme="sportpro" />
             </intent-filter>
+            <!-- Publicación compartida: sportpro://post/ID y la página web https://…/p/ID -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:host="post"
+                    android:scheme="sportpro" />
+            </intent-filter>
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:host="${webHost}"
+                    android:pathPrefix="/p/"
+                    android:scheme="https" />
+            </intent-filter>
             <!-- Confirmación de cuenta desde el correo: sportpro://auth-callback -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

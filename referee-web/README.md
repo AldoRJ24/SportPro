@@ -14,6 +14,10 @@ Página donde el árbitro registra los eventos de un partido **sin crear cuenta*
 
 No hay que instalar nada ni compilar: son archivos estáticos más una función pequeña.
 
+## Publicaciones compartidas
+
+La misma página muestra las publicaciones que se comparten desde la app: `/p/<id>` (`p.html`, `p.css`, `p.js`). Pide la publicación como invitado; si no es para todos, dice que es privada. `.well-known/assetlinks.json` hace que, con la app instalada, el enlace se abra en ella (lleva la huella de la firma de publicación).
+
 ## Antes de publicar
 
 En Supabase → **SQL Editor**, ejecuta la migración `supabase/migrations/20261117120000_referee_links.sql`. Sin ella la página dirá que el código no es válido.

@@ -163,6 +163,29 @@ El árbitro registra el partido desde una página web sin crear cuenta. Es la de
 
 **Límites conocidos:** sin cifrado de extremo a extremo, y los reportes se revisan desde el panel de Supabase.
 
+### Invitados y enlaces (migraciones 037 y 038)
+
+| Medida | Detalle |
+|---|---|
+| Tablas | anon sigue sin permisos sobre ninguna; solo ejecuta una lista cerrada de funciones (la auditoría la comprueba) |
+| Publicaciones | Solo audiencia «Todos» de clubes verificados. Los archivos, por política de solo lectura en `post-media` |
+| Personas | Solo adultos con cargo en un club. Apoderados y jugadores, no |
+| Partidos | Solo los públicos, sin sede, alineación ni minuto a minuto |
+| No ve | Comentarios, historias, mensajes, códigos de equipo |
+| No hace | Nada que escriba: el servidor lo rechaza aunque la app fallara |
+| Página del enlace | Clave publicable, texto con `textContent`, CSP cerrada y sin indexar |
+
+**Riesgo aceptado:** lo publicado para «Todos» lo puede ver cualquiera en internet. Un resumen público nombra a menores como «Nombre I.».
+
+### Mensualidades automáticas y listas (migración 039)
+
+| Medida | Detalle |
+|---|---|
+| Crear cobros | Solo funciones internas; la app no puede ejecutarlas. `fee_sync_mine` toca únicamente a los jugadores por los que esa persona paga |
+| Aviso | Apoderado aprobado o jugador mayor de edad |
+| Seguidores | Cada quien ve solo sus listas: las de otro revelarían a qué equipos van sus hijos |
+| Partidos | Seguir a alguien no amplía lo que se puede ver: manda `can_view_match` |
+
 ### Actualizaciones de la app
 
 | Medida | Detalle |

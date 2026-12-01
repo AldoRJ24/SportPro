@@ -31,6 +31,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.add
@@ -48,6 +49,8 @@ import java.util.UUID
  */
 class FeedRepository(private val client: SupabaseClient) {
 
+    private val signedIn: Boolean get() = client.auth.currentSessionOrNull() != null
+
     // ---------- Listas ----------
 
     /** Publicaciones de una lista, de la más reciente a la más antigua. [before] = sortAt de la última. */
@@ -61,7 +64,8 @@ class FeedRepository(private val client: SupabaseClient) {
         }).decodeRows()
         // Un solo pedido de enlaces para toda la página (si falla, cada foto pide el suyo)
         runCatching { signUrls(rows.flatMap { p -> p.media.flatMap { listOfNotNull(it.thumb, it.path) } }) }
-        return rows
+        // Sin cuenta solo se mira
+        return if (signedIn) rows else rows.map { it.copy(canReport = false, canModerate = false) }
     }
 
     /** Burbujas de arriba en Inicio: a quienes sigo y mis equipos; primero los que juegan ahora. */
@@ -236,7 +240,7 @@ class FeedRepository(private val client: SupabaseClient) {
     }
 
     /** Tiempo real: publicaciones nuevas, me gusta y comentarios de lo que puedo ver (RLS). */
-    fun observe(): Flow<Unit> = channelFlow {
+    fun observe(): Flow<Unit> = if (!signedIn) emptyFlow() else channelFlow {
         val channel = client.channel("feed-${UUID.randomUUID()}")
         val posts = channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "posts" }
         val likes = channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "post_likes" }

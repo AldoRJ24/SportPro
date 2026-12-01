@@ -36,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sportpro.app.R
 import com.sportpro.app.core.data.MatchFilter
@@ -76,6 +77,11 @@ fun MatchesScreen(
     val now = rememberNowMs()
     val snack = remember { SnackbarHostState() }
     LaunchedEffect(vm) { vm.messages.collect { snack.showSnackbar(it) } }
+    // Al volver a la pestaña se actualiza: pude seguir a alguien o unirme a un equipo en otra pantalla
+    LifecycleResumeEffect(vm) {
+        vm.refresh(silent = true)
+        onPauseOrDispose { }
+    }
     // La lista filtrada solo se recalcula cuando cambian los partidos, los motivos o los filtros
     val shown = remember(ui.all, ui.scopes, ui.filter) { ui.shown }
     val card: @Composable (MatchRow) -> Unit = { m ->

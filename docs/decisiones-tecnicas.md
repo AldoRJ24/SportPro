@@ -294,6 +294,40 @@ Cada decisión sigue el mismo formato: el problema, lo que se decidió, por qué
 
 **Costo.** No hay cifrado de extremo a extremo: complicaría los reportes y cambiar de celular. Nadie los lee desde la app salvo las dos personas, pero quien administra la base de datos sí podría.
 
+## 30. Invitados: el mismo código, sin sesión
+
+**Problema.** Sin cuenta no se podía ver nada, y un enlace compartido no servía.
+
+**Decisión.** La app usa las mismas pantallas (`GuestShell`) y las mismas funciones del servidor, pero sin sesión. `can_view_post` tiene una rama para quien no tiene cuenta: solo audiencia «Todos» de clubes verificados. anon sigue sin permisos sobre tablas; se amplió la lista cerrada de funciones. Lo que necesita cuenta abre «Únete a SportPro» y, al registrarse, vuelve a la publicación.
+
+**Qué no se muestra.** Comentarios, historias, jugadores, apoderados, alineaciones y sedes: son datos de familias y menores. Un resumen público sí nombra a los jugadores como «Nombre I.».
+
+**Enlaces.** `/p/<id>` es una página estática junto a la del árbitro. El id no da permiso: el servidor decide. No se indexa en buscadores. Solo se puede compartir fuera lo que es para todos.
+
+**Costo.** «Todos» ahora incluye a gente sin cuenta; el texto al publicar lo dice.
+
+## 31. Manos libres: la hora la calcula la app
+
+**Problema.** A la IA se le daba la fecha pero no la hora, así que «dentro de hora y media» no se podía resolver, y con 0,6 s de silencio cortaba a quien daba varios datos con pausas.
+
+**Decisión.** La IA recibe la hora y solo dice cuántos minutos faltan (`in_minutes`); la app calcula fecha y hora. Se espera 1 s de silencio. Antes de preguntar, la app vuelve a leer la frase con el intérprete local (`fillGaps`) y recupera lo que la IA dejó pasar, y le devuelve lo ya guardado para que no lo repita.
+
+**Por qué no el modelo con razonamiento.** `gemini-3.8-live-extended-thinking` no admite acciones que esperen respuesta: podría hablar antes de que la app valide el dato.
+
+## 32. Mensualidades que se anuncian solas
+
+**Problema.** El aviso salía solo cuando el DT pulsaba «Generar», y quien se vinculaba después no se enteraba.
+
+**Decisión.** La mensualidad del mes se crea sola para quienes el DT marcó como pagadores, con una tarea diaria (pg_cron) y al abrir la app (`fee_sync_mine`). La clave única (equipo, jugador, mes) evita duplicados, y cada persona recibe un solo aviso por cobro.
+
+**Quién lo recibe.** El apoderado aprobado; el jugador, solo si es mayor de edad.
+
+## 33. Un ViewModel por cuenta
+
+**Problema.** La lista de partidos vivía en la actividad: al cambiar de cuenta sin cerrar la app, quedaba la de la cuenta anterior.
+
+**Decisión.** Su clave incluye el id de la cuenta, y la lista se actualiza al volver a la pestaña.
+
 ## Antecedente
 
 `DISEÑO_TECNICO_W7.md`, en la raíz, es el diseño preliminar de la semana 7. Dos cosas cambiaron respecto a ese documento: la IA ya no recibe nombres de jugadores, sino seudónimos, y la llamada a la IA la hace el servidor en lugar de la app.

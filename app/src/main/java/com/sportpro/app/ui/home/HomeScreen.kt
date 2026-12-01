@@ -1,5 +1,15 @@
 package com.sportpro.app.ui.home
 
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Column
+import com.sportpro.app.ui.theme.BrandBlueBright
+import com.sportpro.app.ui.theme.BrandBlue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import com.sportpro.app.ui.navigation.LocalGuestGate
 import androidx.compose.ui.res.painterResource
 import com.sportpro.app.ui.feed.StoryQueue
 import androidx.compose.animation.core.animate
@@ -128,6 +138,7 @@ fun HomeScreen(
     val now = rememberNowMs(30_000)
     val snack = remember { SnackbarHostState() }
     val haptics = rememberHaptics()
+    val gate = LocalGuestGate.current   // distinto de null: se mira sin cuenta
     var stories by remember { mutableStateOf<List<StoryBubble>>(emptyList()) }
     var following by rememberSaveable { mutableStateOf(false) }
     // El indicador de recarga solo se muestra cuando la persona desliza, no en la recarga automática
@@ -144,7 +155,7 @@ fun HomeScreen(
     LaunchedEffect(visible) {
         while (visible && isActive) {
             feedVm.load()
-            runCatching { container.feed.storyBar() }.onSuccess { stories = it }
+            if (gate == null) runCatching { container.feed.storyBar() }.onSuccess { stories = it }
             delay(20_000)
         }
     }
@@ -192,7 +203,8 @@ fun HomeScreen(
                 contentPadding = PaddingValues(top = top + HomeBarHeight, bottom = bottom + 24.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
-                item(key = "stories") {
+                if (gate != null) item(key = "guest") { GuestBanner(onJoin = { gate(null) }) }
+                else item(key = "stories") {
                     StoryRow(
                         ctx = ctx,
                         stories = stories,
@@ -247,11 +259,31 @@ fun HomeScreen(
 
         HomeBar(
             bar = bar, haze = haze, top = top, canPublish = canPublish, following = following,
-            onFollowing = { following = it }, onCreatePost = onCreatePost, onCreateStory = onCreateStory, onMessages = onMessages, unreadChats = unreadChats, onBell = onBell,
+            onFollowing = { if (it && gate != null) gate(null) else following = it }, guest = gate != null, onCreatePost = onCreatePost, onCreateStory = onCreateStory, onMessages = onMessages, unreadChats = unreadChats, onBell = onBell,
         )
         SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).padding(bottom = bottom))
     }
     FeedCommentsSheet(feedVm, feed, now, onOpenProfile, onOpenTag)
+}
+
+/** Para quien mira sin cuenta: dónde está y cómo unirse. */
+@Composable
+private fun GuestBanner(onJoin: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp).clip(RoundedCornerShape(20.dp))
+            .background(Brush.linearGradient(listOf(BrandBlue, BrandBlueBright))).clickable(onClick = onJoin).padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.guest_banner_title), color = Color.White, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.guest_banner_body), color = Color.White.copy(alpha = 0.86f), style = MaterialTheme.typography.bodySmall)
+        }
+        Spacer(Modifier.width(12.dp))
+        Text(
+            stringResource(R.string.guest_join), color = BrandBlue, style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.White).padding(horizontal = 16.dp, vertical = 9.dp),
+        )
+    }
 }
 
 /** Barra superior: un filo fijo detrás de la hora del celular y, debajo, la franja que se esconde. */
@@ -263,6 +295,8 @@ private fun HomeBar(
     canPublish: Boolean,
     following: Boolean,
     onFollowing: (Boolean) -> Unit,
+    /** Sin cuenta: en lugar de la campana, «Entrar» ([onBell] abre el inicio de sesión). */
+    guest: Boolean,
     onCreatePost: () -> Unit,
     onCreateStory: () -> Unit,
     onMessages: (() -> Unit)?,
@@ -314,7 +348,9 @@ private fun HomeBar(
                     )
                 }
             }
-            Row(Modifier.align(Alignment.CenterEnd).padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (guest) TextButton(onClick = { haptics.select(); onBell() }, modifier = Modifier.align(Alignment.CenterEnd).padding(end = 6.dp)) {
+                Text(stringResource(R.string.auth_entrar), fontWeight = FontWeight.Bold)
+            } else Row(Modifier.align(Alignment.CenterEnd).padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBell) {
                     BadgedBox(badge = { if (unread > 0) Badge { Text(if (unread > 9) "9+" else unread.toString()) } }) {
                         Icon(

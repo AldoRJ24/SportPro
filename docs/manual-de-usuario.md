@@ -46,6 +46,16 @@ Los niños menores de 13 años no tienen cuenta: su apoderado crea su perfil.
 5. Escribe correo y contraseña (mínimo 6 caracteres) y pulsa «Crear cuenta».
 6. Abre el correo de confirmación **en el celular donde está la app** y pulsa «Confirmar mi cuenta». La app se abre con la sesión iniciada.
 
+### Entrar como invitado
+
+1. En la pantalla de inicio de sesión, toca **Entrar como invitado**.
+2. Puedes ver publicaciones para todos, buscar clubes, entrenadores y hashtags, y ver partidos públicos.
+3. Si tocas algo que necesita cuenta, aparece «Únete a SportPro» para registrarte o iniciar sesión.
+
+### Compartir una publicación
+
+Toca el avión debajo de una publicación **pública** → «Compartir fuera de la app». El enlace se abre sin cuenta. Las de club, equipo o seguidores solo se mandan por mensaje.
+
 ## 3. Las cinco pestañas
 
 | Pestaña | Qué muestra |
@@ -213,6 +223,8 @@ Con alguien de otro club, tu primer mensaje le llega como **solicitud**: solo un
 - Toca la foto o el nombre de quien publica para ver su perfil; toca el nombre del club para ver el club.
 - Tu descripción se edita en Perfil → Editar perfil. La del club la edita su administrador y la del equipo, también su DT, desde su perfil público.
 - Si eres DT, en tu Perfil ves «Mi club» y quién lo administra.
+- Toca «Seguidores» o «Siguiendo» en tu perfil para ver las listas, buscar y seguir o dejar de seguir. Solo tú ves las tuyas.
+- En «Partidos» también salen los de las personas que sigues.
 - Lo que guardas está al final de tu Perfil → Guardados, separado en «Videos» y «Fotos y textos». Solo tú lo ves.
 
 ## 11. Mensualidades
@@ -269,22 +281,7 @@ Los archivos son privados. Solo los ven el apoderado, el DT del equipo y el admi
 
 ## 13. Avisos de pruebas
 
-**Explorar → Avisos de pruebas.**
-
-### Buscar e inscribir (apoderado o jugador mayor de edad)
-
-1. Filtra por fecha, posición, categoría y distrito.
-2. Abre un aviso para ver el detalle y los cupos libres.
-3. Elige a tu hijo y pulsa «Enviar inscripción». La app comprueba que tenga la edad del aviso el día de la prueba.
-4. Te llega una notificación cuando la academia responda. Puedes retirar la inscripción.
-
-### Publicar (administrador o DT de una academia verificada)
-
-1. Pulsa «Publicar» y completa título, categoría, edades, posiciones, fecha, hora, lugar, distrito y cupos.
-2. En el aviso verás los inscritos. Pulsa **Aceptar** o **Rechazar**. No se puede aceptar a más jugadores que cupos.
-3. Puedes cerrar las inscripciones, reabrirlas o cancelar la prueba.
-
-Quien revisa las inscripciones ve a los menores como «Nombre I.».
+Se retiraron de la app. Los avisos e inscripciones anteriores se conservan en la base de datos.
 
 ## 14. Notificaciones
 
@@ -306,7 +303,6 @@ Quien revisa las inscripciones ve a los menores como «Nombre I.».
 | Escaneo el QR del equipo y no pasa nada | La app debe estar instalada en ese celular. Si no, entra a Perfil → «Unirme a un equipo» y escribe el código |
 | No veo la publicación de un partido | Depende de a quién la publicó el DT. Desliza hacia abajo en Inicio para recargar |
 | No puedo registrar eventos | Solo el operador y el DT, con el partido en juego |
-| No puedo publicar un aviso de prueba | La academia debe estar verificada |
 | No se pudo generar el resumen | El partido debe estar finalizado y tener eventos; máximo 3 generaciones |
 | No me llegan ciertos avisos | Revisa la campana → engranaje: puede que hayas apagado esa categoría |
 

@@ -1,5 +1,9 @@
 package com.sportpro.app.ui.chat
 
+import androidx.compose.material.icons.rounded.Share
+import com.sportpro.app.ui.feed.sharePostLink
+import androidx.compose.ui.platform.LocalContext
+import com.sportpro.app.core.data.FeedPost
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -240,7 +244,7 @@ private fun PersonRow(hit: ChatPersonHit, trailing: @Composable () -> Unit = {},
 /** Enviar una publicación por mensaje: se eligen personas y se manda a todas. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SharePostSheet(postId: String, onDismiss: () -> Unit, onSent: (Int) -> Unit, onError: (String) -> Unit) {
+fun SharePostSheet(post: FeedPost, onDismiss: () -> Unit, onSent: (Int) -> Unit, onError: (String) -> Unit) {
     val container = LocalAppContainer.current
     val haptics = rememberHaptics()
     var query by rememberSaveable { mutableStateOf("") }
@@ -260,7 +264,7 @@ fun SharePostSheet(postId: String, onDismiss: () -> Unit, onSent: (Int) -> Unit,
     LaunchedEffect(sending) {
         if (!sending) return@LaunchedEffect
         try {
-            chosen.forEach { container.outbox.post(container.chat.open(it), postId) }
+            chosen.forEach { container.outbox.post(container.chat.open(it), post.id) }
             onSent(chosen.size)
         } catch (e: Exception) {
             onError(e.friendlyMessage())
@@ -270,6 +274,22 @@ fun SharePostSheet(postId: String, onDismiss: () -> Unit, onSent: (Int) -> Unit,
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
             Text(stringResource(R.string.chat_share_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+            if (post.isPublic) {
+                val context = LocalContext.current
+                Row(
+                    Modifier.fillMaxWidth().clickable { haptics.select(); sharePostLink(context, post); onDismiss() }.padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size(46.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Share, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(22.dp))
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text(stringResource(R.string.share_outside), style = MaterialTheme.typography.titleSmall)
+                        Text(stringResource(R.string.share_outside_sub), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
             SearchField(query, { query = it }, stringResource(R.string.chat_search), Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             LazyColumn(Modifier.fillMaxWidth().heightIn(min = 160.dp, max = 380.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
                 val list = people

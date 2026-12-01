@@ -75,7 +75,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.sportpro.app.core.PostLinks
 import com.sportpro.app.core.data.FeedPost
+import com.sportpro.app.ui.navigation.LocalGuestGate
 import com.sportpro.app.core.data.PostComment
 import com.sportpro.app.core.data.timeAgo
 import com.sportpro.app.ui.components.Avatar
@@ -113,8 +115,9 @@ class PostActions(
     val onMention: (String) -> Unit,
     val onTag: (String) -> Unit,
     val onBlock: (FeedPost) -> Unit,
-    /** null = esta cuenta no usa mensajes. */
+    /** null = no se puede compartir nada; si no, [canShare] dice si esa publicación se puede. */
     val onShare: ((FeedPost) -> Unit)? = null,
+    val canShare: (FeedPost) -> Boolean = { true },
 )
 
 /** Acciones conectadas a [vm]; solo cambia a dónde se navega. */
@@ -125,20 +128,38 @@ fun rememberPostActions(
     onOpenProfile: (String, String) -> Unit,
     onOpenTag: (String) -> Unit,
 ): PostActions {
-    val share = LocalSharePost.current
-    return remember(vm, share) {
+    val share = LocalPostSharing.current
+    // Sin cuenta, participar abre «Únete a SportPro»
+    val gate = LocalGuestGate.current
+    return remember(vm, share, gate) {
+        fun guard(action: (FeedPost) -> Unit): (FeedPost) -> Unit = if (gate == null) action else { post -> gate(post.id) }
         PostActions(
-            onLike = vm::toggleLike, onComments = vm::openComments, onSave = vm::toggleSave, onEdit = vm::editPost,
+            onLike = guard(vm::toggleLike), onComments = guard(vm::openComments), onSave = guard(vm::toggleSave), onEdit = vm::editPost,
             onDelete = vm::deletePost, onReport = vm::reportPost, onCommentsEnabled = vm::setCommentsEnabled,
             onOpenMatch = onOpenMatch, onOpenProfile = onOpenProfile,
             onMention = { name -> vm.openMention(name) { onOpenProfile("user", it) } }, onTag = onOpenTag, onBlock = vm::block,
-            onShare = share?.let { s -> { post -> s(post.id) } },
+            onShare = share?.share, canShare = { share?.allows(it) == true },
         )
     }
 }
 
-/** Abre la hoja «Enviar a…» con una publicación. null si la cuenta no usa mensajes (la entrega MainShell). */
-val LocalSharePost = androidx.compose.runtime.staticCompositionLocalOf<((String) -> Unit)?> { null }
+/**
+ * Cómo se comparte una publicación. [canMessage]: puede mandarla por mensaje a gente de su club. Fuera de la app
+ * solo sale el enlace de las que son para todos: las demás no las podría abrir nadie.
+ */
+class PostSharing(val canMessage: Boolean, val share: (FeedPost) -> Unit) {
+    fun allows(post: FeedPost) = canMessage || post.isPublic
+}
+
+val LocalPostSharing = androidx.compose.runtime.staticCompositionLocalOf<PostSharing?> { null }
+
+/** Menú de compartir de Android (WhatsApp, correo…) con el enlace de la publicación. */
+fun sharePostLink(context: android.content.Context, post: FeedPost) {
+    val who = post.academyName ?: post.authorName
+    val text = (if (who != null) context.getString(R.string.share_post_text, who) else context.getString(R.string.share_post_text_plain)) + "\n" + PostLinks.linkFor(post.id)
+    val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, text)
+    runCatching { context.startActivity(android.content.Intent.createChooser(send, context.getString(R.string.share_post_title))) }
+}
 
 /**
  * Publicación (estilo Instagram): quién publica (tocarlo abre su perfil), fotos, video o marcador del
@@ -179,7 +200,7 @@ fun PostCard(
                 IconButton(onClick = { haptics.select(); actions.onComments(post) }) {
                     Icon(painterResource(R.drawable.ic_comment), contentDescription = stringResource(R.string.post_card_comentarios), modifier = Modifier.size(23.dp))
                 }
-                actions.onShare?.let { share ->
+                actions.onShare?.takeIf { actions.canShare(post) }?.let { share ->
                     IconButton(onClick = { haptics.select(); share(post) }) {
                         Icon(painterResource(R.drawable.ic_send), contentDescription = stringResource(R.string.chat_share_title), modifier = Modifier.size(22.dp))
                     }
@@ -269,7 +290,7 @@ private fun PostHeader(post: FeedPost, nowMs: Long, actions: PostActions) {
             MaterialTheme.colorScheme.secondary,
         )
         Box {
-            val canBlock = !post.isMine && !post.isSummary && post.authorId != null
+            val canBlock = !post.isMine && !post.isSummary && post.authorId != null && LocalGuestGate.current == null
             val hasMenu = post.canEdit || post.canDelete || post.canReport || post.canModerate || canBlock
             if (hasMenu) {
                 IconButton(onClick = { haptics.select(); menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.post_options)) }

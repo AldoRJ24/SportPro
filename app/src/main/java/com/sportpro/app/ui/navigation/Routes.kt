@@ -72,5 +72,8 @@ import kotlinx.serialization.Serializable
 // Perfil público de una persona (user), un club (academy) o un equipo (team). Migración 032
 @Serializable data class PublicProfileRoute(val kind: String, val id: String)
 
+// Mis seguidores y a quién sigo (migración 039)
+@Serializable data class FollowListRoute(val following: Boolean = false)
+
 // Perfil público de un jugador (migración 026)
 @Serializable data class PlayerProfileRoute(val playerId: String)

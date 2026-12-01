@@ -81,12 +81,13 @@ object LiveProtocol {
         })
     }.toString()
 
-    fun result(status: String, say: String, options: List<String> = emptyList(), readyToCreate: Boolean = false): JsonObject = buildJsonObject {
+    fun result(status: String, say: String, options: List<String> = emptyList(), readyToCreate: Boolean = false, known: String = ""): JsonObject = buildJsonObject {
         put("status", status)
         put("retryable", false)
         put("decir", say)
         if (options.isNotEmpty()) put("opciones", JsonArray(options.mapIndexed { i, o -> JsonPrimitive("${i + 1}) $o") }))
         if (readyToCreate) put("listo_para_crear", true)
+        if (known.isNotBlank()) put("ya_guardado", known)
     }
 
     /** Traduce un mensaje del servidor (puede traer varias cosas a la vez). Lo desconocido se ignora. */
@@ -126,7 +127,7 @@ object LiveProtocol {
         fun int(key: String) = (args[key] as? JsonPrimitive)?.let { it.doubleOrNull ?: it.contentOrNull?.toDoubleOrNull() }?.toInt()
         return VoiceParse(
             intent = "answer",
-            date = str("date")?.let(::isoDate), time = str("time")?.let(::isoTime),
+            date = str("date")?.let(::isoDate), time = str("time")?.let(::isoTime), inMinutes = int("in_minutes"),
             homeTeam = str("home_team"), homeCoach = str("home_coach"), homeCategory = int("home_category"),
             awayTeam = str("away_team"), awayCoach = str("away_coach"), awayAcademy = str("away_academy"), awayCategory = int("away_category"),
             formatPlayers = int("format_players"), halfMinutes = int("half_minutes"),

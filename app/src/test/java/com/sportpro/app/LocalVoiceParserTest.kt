@@ -74,4 +74,23 @@ class LocalVoiceParserTest {
         assertEquals(VoiceHelp.ACADEMIES, LocalVoiceParser.help("qué academias hay"))
         assertNull(LocalVoiceParser.help("mañana a las 4 contra los tigres"))
     }
+
+    @Test
+    fun `cuanto falta`() {
+        val day = java.time.LocalDate.of(2026, 11, 28)
+        fun m(t: String) = com.sportpro.app.core.data.LocalVoiceParser.parse(t, null, day).inMinutes
+        org.junit.Assert.assertEquals(90, m("quiero un partido para dentro de una hora y media"))
+        org.junit.Assert.assertEquals(90, m("dentro de hora y media"))
+        org.junit.Assert.assertEquals(30, m("en media hora"))
+        org.junit.Assert.assertEquals(120, m("de aquí a dos horas"))
+        org.junit.Assert.assertEquals(120, m("en un par de horas"))
+        org.junit.Assert.assertEquals(75, m("en una hora y cuarto"))
+        org.junit.Assert.assertEquals(45, m("en 45 minutos"))
+        org.junit.Assert.assertEquals(140, m("dentro de 2 horas y 20 minutos"))
+        // No es «cuánto falta»
+        org.junit.Assert.assertNull(m("25 minutos por tiempo"))
+        org.junit.Assert.assertNull(m("a las 3 y media"))
+        org.junit.Assert.assertEquals(null, com.sportpro.app.core.data.LocalVoiceParser.parse("dentro de 45 minutos", null, day).halfMinutes)
+        org.junit.Assert.assertEquals("15:30", com.sportpro.app.core.data.LocalVoiceParser.parse("a las 3 y media", null, day).time)
+    }
 }

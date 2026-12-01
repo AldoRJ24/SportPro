@@ -132,4 +132,38 @@ class VoiceBrainTest {
         assertTrue(VoiceBrain.isCancel("Cancela"))
         assertFalse(VoiceBrain.isCancel("contra los Lagartos"))
     }
+
+    @Test
+    fun `dentro de hora y media se calcula en la app y puede cruzar la medianoche`() {
+        val d = VoiceBrain.merge(VoiceDraft(), VoiceParse(inMinutes = 90), null, "", LocalDateTime.of(2026, 11, 28, 15, 2))
+        assertEquals(LocalTime.of(16, 35), d.time)
+        assertEquals(LocalDate.of(2026, 11, 28), d.date)
+        // La IA mandó además la fecha de hoy: el cálculo manda
+        val late = VoiceBrain.merge(VoiceDraft(), VoiceParse(inMinutes = 90, date = "2026-11-28", time = "23:30"), null, "", LocalDateTime.of(2026, 11, 28, 23, 0))
+        assertEquals(LocalDate.of(2026, 11, 29), late.date)
+        assertEquals(LocalTime.of(0, 30), late.time)
+    }
+
+    @Test
+    fun `lo que la IA dejo pasar se recupera de lo que dijo`() {
+        val heard = "Quiero un partido para dentro de una hora y media, mi sub 15 contra Lagartos, fútbol 7 de 25 minutos"
+        val p = VoiceBrain.fillGaps(VoiceParse(intent = "answer", homeCategory = 15, awayTeam = "Lagartos"), VoiceDraft(), heard, LocalDate.of(2026, 11, 28))
+        assertEquals(90, p.inMinutes)
+        assertEquals(7, p.formatPlayers)
+        assertEquals(25, p.halfMinutes)
+        assertNull(p.time)
+        assertEquals("Lagartos", p.awayTeam)
+        // Lo que la IA ya entendió no se toca, ni lo que ya estaba guardado
+        val q = VoiceBrain.fillGaps(VoiceParse(time = "17:00"), VoiceDraft(date = tomorrow, format = 9), "a las 5 de la tarde, fútbol 7, hoy", LocalDate.of(2026, 11, 28))
+        assertEquals("17:00", q.time)
+        assertNull(q.date)
+        assertNull(q.formatPlayers)
+    }
+
+    @Test
+    fun `una frase larga no elige una opcion por casualidad`() {
+        val ask = VoiceStep.Ask(VoiceField.MINUTES, "¿Minutos?", listOf(com.sportpro.app.core.data.VoiceOption("25 minutos", "25"), com.sportpro.app.core.data.VoiceOption("30 minutos", "30")))
+        assertNull(VoiceBrain.merge(VoiceDraft(), VoiceParse(date = "2026-12-25"), ask, "mejor que sea el 25 de diciembre por la mañana si se puede", now).minutes)
+        assertEquals(25, VoiceBrain.merge(VoiceDraft(), VoiceParse(), ask, "25 minutos", now).minutes)
+    }
 }
